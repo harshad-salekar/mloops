@@ -1,0 +1,1822 @@
+Step 2: add Git to the system PATH again
+
+Press Win, type environment variables, and open Edit the system environment variables.
+Click Environment Variables. In the lower box (System variables, not User variables), select Path and click Edit.
+Click New and add C:\Program Files\Git\usr\bin, then New again and add C:\Program Files\Git\bin.
+Click OK on every window.
+
+Step 3: restart the Jenkins service (this is required)
+
+Press Win + R, type services.msc, and press Enter.
+Right-click Jenkins and choose Restart.
+Wait about a minute and log in again.
+
+Then run test-sh again with Build Now. The console should show hello from sh and a Git version.
+
+Also check the Shell setting
+In Manage Jenkins → System, scroll to Shell executable and confirm it says C:\Program Files\Git\bin\sh.exe, then click Save.
+
+Tell me what where sh and the two dir commands printed, and what the new console output says. If it still fails, paste only the first few lines, starting at Cannot run program.
+
+Volume in drive C is Windows
+ Volume Serial Number is 749E-50E7
+
+ Directory of C:\Program Files\Git\bin
+
+02-07-2026  11:31            47,464 sh.exe
+               1 File(s)         47,464 bytes
+               0 Dir(s)  109,263,540,224 bytes free
+
+sh.exe is at C:\Program Files\Git\bin\sh.exe, so Git is installed where I expected. Jenkins just isn't seeing it. Two settings fix this, and both have to be done.
+
+1. Set the Shell executable in Jenkins
+
+Open Manage Jenkins → System.
+Scroll to the Shell section.
+In Shell executable, enter exactly:
+C:\Program Files\Git\bin\sh.exe
+Click Save.
+
+2. Add Git to the system PATH
+
+Press Win, type environment variables, and open Edit the system environment variables.
+Click Environment Variables.
+In the System variables box (the lower one), select Path and click Edit.
+Click New and add C:\Program Files\Git\bin.
+Click New again and add C:\Program Files\Git\usr\bin.
+Click OK on every window.
+
+3. Restart the Jenkins service (required)
+A running Jenkins keeps the old PATH until it restarts.
+
+Press Win + R, type services.msc, and press Enter.
+Right-click Jenkins and choose Restart.
+Wait about a minute, then log in again at http://localhost:8080.
+
+4. Run the test again
+Open the test-sh pipeline and click Build Now. The console should show hello from sh, then a Git version, then Finished: SUCCESS.
+
+If it still says Cannot run program "sh", tell me whether the Shell executable box was saved with that exact path, and whether you restarted the service. Paste the first few lines of the new error.
+
+done
+
+Before the real pipeline, check that the fix worked.
+
+Step 5: re-run the shell test
+
+Open the test-sh pipeline and click Build Now.
+Open Console Output.
+You should see hello from sh, then a line like git version 2.55.0.windows.2, then Finished: SUCCESS.
+
+If it still says Cannot run program "sh", send me the first few lines of the error. Don't continue until this test passes, because every sh step in this assignment depends on it.
+
+If it passed, create the Set A Q1 pipeline
+
+Click New Item, name it 2-A1-vprofile-pipeline, choose Pipeline, and click OK.
+Scroll to the Pipeline section, keep Pipeline script selected, and paste:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    tools {
+        maven 'maven 3.9.10'
+        jdk 'openjdk 21.0.7'
+    }
+
+    stages {
+        stage('fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('unit test') {
+            steps {
+                sh 'mvn test'
+            }
+        }
+
+        stage('build the code') {
+            steps {
+                sh 'mvn package -DskipTests'
+            }
+        }
+
+        stage('archive the artifact') {
+            steps {
+                archiveArtifacts artifacts: '**/*.war'
+            }
+        }
+
+        stage('deploy to staging') {
+            when {
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            steps {
+                echo 'Deploying artifact to staging server.'
+            }
+        }
+    }
+
+    post {
+        failure {
+            sh "echo 'Build failed. Notifying the development team.'"
+        }
+    }
+}
+Click Save, then Build Now.
+
+What to expect
+
+The Stage View on the job page shows five green boxes in order: fetch code, unit test, build the code, archive the artifact, deploy to staging.
+The console ends with Deploying artifact to staging server. and Finished: SUCCESS.
+**/*.war appears under the build's artifacts.
+Long Error while instrumenting ... major version messages may appear during the tests. They come from the old JaCoCo version in the project and are harmless, as before.
+
+To prove the failure handling: change sh 'mvn test' to sh 'exit 1', save, and build. The unit test stage turns red, the later stages are skipped, and the console shows Build failed. Notifying the development team. Change it back afterwards.
+
+If maven 3.9.10 or openjdk 21.0.7 isn't found, the names in Manage Jenkins → Tools don't match exactly. Tell me what the error says.
+
+The question says to use a Jenkinsfile. Once this works, I can show you how to put the same script in a GitHub repo as a file named Jenkinsfile and have the job read it from there.
+
+Tell me what the Stage View shows.
+
+done
+
+Setting up a Jenkins pipeline for the project.
+
+I'm assuming the five stages ran green and the console ended with Finished: SUCCESS. If anything turned red, tell me which stage and send the error before we go on.
+
+The question says to use a Jenkinsfile, so the next step is to move the script from the job into a file in a GitHub repo and have Jenkins read it from there.
+
+Step 6: put the pipeline in a Jenkinsfile
+
+6a. Create a repo for your pipelines
+
+On GitHub, click New (or + → New repository).
+Name: jenkins-pipelines. Choose Public and tick Add a README file.
+Click Create repository.
+
+6b. Add the Jenkinsfile
+
+In the repo, click Add file → Create new file.
+Name it exactly Jenkinsfile, with a capital J and no extension.
+Paste the same script you used in the job:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    tools {
+        maven 'maven 3.9.10'
+        jdk 'openjdk 21.0.7'
+    }
+
+    stages {
+        stage('fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('unit test') {
+            steps {
+                sh 'mvn test'
+            }
+        }
+
+        stage('build the code') {
+            steps {
+                sh 'mvn package -DskipTests'
+            }
+        }
+
+        stage('archive the artifact') {
+            steps {
+                archiveArtifacts artifacts: '**/*.war'
+            }
+        }
+
+        stage('deploy to staging') {
+            when {
+                expression { currentBuild.currentResult == 'SUCCESS' }
+            }
+            steps {
+                echo 'Deploying artifact to staging server.'
+            }
+        }
+    }
+
+    post {
+        failure {
+            sh "echo 'Build failed. Notifying the development team.'"
+        }
+    }
+}
+Click Commit changes.
+
+6c. Point the job at it
+
+Open 2-A1-vprofile-pipeline → Configure.
+Under Pipeline, change Definition from Pipeline script to Pipeline script from SCM.
+SCM: Git.
+Repository URL: https://github.com/harshad-salekar/jenkins-pipelines.git
+Branch Specifier: */main
+Script Path: Jenkinsfile
+Leave Lightweight checkout ticked. It matters here: it reads only the Jenkinsfile and leaves the workspace clean, so the fetch code stage can clone vprofile without a clash.
+Click Save, then Build Now.
+
+What to check
+
+The first lines of the console say Obtained Jenkinsfile from git https://github.com/harshad-salekar/jenkins-pipelines.git.
+The five stages run in the same order and the build ends in Finished: SUCCESS.
+
+This is also why a Jenkinsfile is useful: you can change the pipeline in GitHub, and Jenkins picks up the new version on the next build.
+
+Tell me whether the console says it obtained the Jenkinsfile from git. After that, Set A Q2 (the Node.js app with Docker) is next.
+
+done
+
+Drafting a Jenkins pipeline for a Node.js Docker setup.
+
+Set A Q1 is done as long as the console said it obtained the Jenkinsfile from git and the build ended green.
+
+Set A Q2: Node.js app with Docker. The pipeline fetches the code, builds the image, runs a container, waits 10 seconds, shows the container list, stops and removes the container, and emails you if the pipeline fails.
+
+Before you start
+
+Docker Desktop must be open and showing Engine running.
+Port 5000 on your PC must be free. If something else is using it, tell me.
+Your Jenkins email (SMTP) is already set up from Assignment 1. The assignment says username@gmail.com, so I used a placeholder. Replace it with your own address (salekarharshad33@gmail.com) so you can actually receive the test email.
+
+Step 7: create the job
+
+Click New Item, name it 2-A2-node-docker, choose Pipeline, and click OK.
+Under Pipeline, keep Pipeline script selected and paste:
+groovy
+pipeline {
+    agent { label 'built-in' }
+
+    stages {
+        stage('Fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajay-raut/spnodeserver.git'
+            }
+        }
+
+        stage('Build Docker image') {
+            steps {
+                sh 'docker build -t my-node-app .'
+            }
+        }
+
+        stage('Run container') {
+            steps {
+                sh 'docker rm -f nodeserver || true'
+                sh 'docker run -d --name nodeserver -p 5000:5000 my-node-app'
+            }
+        }
+
+        stage('Wait, list, stop') {
+            steps {
+                sh 'sleep 10'
+                sh 'docker ps'
+                sh 'docker stop nodeserver'
+                sh 'docker rm nodeserver'
+            }
+        }
+    }
+
+    post {
+        failure {
+            sh 'docker rm -f nodeserver || true'
+            emailext(
+                to: 'salekarharshad33@gmail.com',
+                subject: "FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                body: "Build status: ${currentBuild.currentResult}\nJob: ${env.JOB_NAME}\nBuild number: ${env.BUILD_NUMBER}\nConsole: ${env.BUILD_URL}console"
+            )
+        }
+    }
+}
+Click Save, then Build Now.
+
+Which agent label? Recent Jenkins puts the label built-in on the built-in node automatically, and that's what the question's "agent builtin" refers to. If the build sits waiting for an executor with "no agent matching the label", change the label to builtinubuntu, which we added to the same node earlier.
+
+What to check
+
+The Stage View shows four green stages.
+In the console, docker ps lists a container named nodeserver on port 5000.
+The build ends with Finished: SUCCESS.
+docker ps -a on your PC afterwards shows no nodeserver, because it was stopped and removed.
+
+Prove the failure email
+
+In the script, change sh 'docker build -t my-node-app .' to sh 'exit 1'.
+Save and build. It should turn red, and an email with the subject FAILED: 2-A2-node-docker #2 should arrive.
+Change it back.
+
+Tell me whether the build succeeded. If it fails, paste the error lines of the failing stage. A common one is docker: command not found, which means Jenkins can't see Docker. Otherwise it's a missing Dockerfile in that repo, and I'll adjust.
+
+where i can see engine is running
+
+It's in the Docker Desktop window, at the bottom-left corner.
+
+1. Open Docker Desktop
+
+Press the Win key, type Docker Desktop, and press Enter.
+Or look for the whale icon in the system tray at the bottom right of the taskbar (you may need to click the small ^ arrow to see hidden icons).
+
+2. Find the status
+
+In the window, look at the bottom-left corner.
+You'll see a small green dot with the text Engine running (some versions show a green whale or just Running).
+If it says Starting or shows an orange dot, wait a minute.
+If it says Engine stopped or Docker Desktop stopped, click the play/start button, or close and reopen the app.
+
+3. Confirm it from Command Prompt
+This is the more reliable check:
+
+docker ps
+If it prints a table with headers like CONTAINER ID  IMAGE ..., even with no rows, the engine is running.
+If it says something like error during connect or cannot find the file specified ... dockerDesktopLinuxEngine, the engine is not running yet.
+
+After a restart, Docker Desktop doesn't always open by itself. Opening it from the Start menu and waiting for the green status is enough. You can also open Settings → General and tick Start Docker Desktop when you sign in so it starts with your PC.
+
+Tell me whether it shows Engine running and what docker ps prints. Then go ahead with the build for 2-A2-node-docker.
+
+pipeline {
+    agent { label 'built-in' }
+
+    stages {
+        stage('Fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajay-raut/spnodeserver.git'
+            }
+        }
+
+        stage('Build Docker image') {
+            steps {
+                sh 'docker build -t my-node-app .'
+            }
+        }
+
+        stage('Run container') {
+            steps {
+                sh 'docker rm -f nodeserver || true'
+                sh 'docker run -d --name nodeserver -p 5000:5000 my-node-app'
+            }
+        }
+
+        stage('Wait, list, stop') {
+            steps {
+                sh 'sleep 10'
+                sh 'docker ps'
+                sh 'docker stop nodeserver'
+                sh 'docker rm nodeserver'
+            }
+        }
+    }
+
+    post {
+        failure {
+            sh 'docker rm -f nodeserver || true'
+            emailext(
+                to: 'salekarharshad33@gmail.com',
+                subject: "FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                body: "Build status: ${currentBuild.currentResult}\nJob: ${env.JOB_NAME}\nBuild number: ${env.BUILD_NUMBER}\nConsole: ${env.BUILD_URL}console"
+            )
+        }
+    }
+}
+
+That script is correct, and your email is already in the to: line. You pasted the script but not a result, so I don't know yet whether the build ran. Do these steps:
+
+Make sure it's saved in the job: Save at the bottom of the configure page.
+Check that Docker Desktop shows Engine running (bottom-left), or that docker ps in Command Prompt prints a table with no error.
+Click Build Now.
+Open the build, then Console Output, and scroll to the end.
+
+What success looks like
+
+Stage View shows four green boxes: Fetch code, Build Docker image, Run container, Wait, list, stop.
+The console shows a docker ps table with a container named nodeserver and 0.0.0.0:5000->5000/tcp.
+The last line is Finished: SUCCESS.
+
+If the build waits and never starts
+The label built-in may not exist on your node. Change the first line to agent { label 'builtinubuntu' } (the label we added earlier), save, and build again.
+
+If it fails
+Send me the last 20 lines of the console, and tell me which stage is red. The two most likely causes are docker: command not found (Jenkins can't see Docker, and a service restart usually fixes it) and a missing Dockerfile in that repo.
+
+Tell me what the Stage View shows and the final line of the console.
+
+Pasted text.txt
+Diagnosing a git authentication failure.
+
+Two things in this log worked, and one failed.
+
+Worked
+
+sh now runs (+ docker rm -f nodeserver appears), so the shell fix is good.
+The failure email was sent and delivered, so the post { failure } block works.
+
+Failed: the Fetch code stage, with Authentication failed ... Invalid username or token. GitHub gives this error when a repository is private, renamed or doesn't exist. Your other public repos cloned fine, so Jenkins and your network are not the problem. The problem is that repo.
+
+Step 1: check the repo in your browser
+
+Open a private/incognito window, so you're not signed in to GitHub.
+Go to https://github.com/ajay-raut/spnodeserver.
+
+What you see decides the next move
+
+A "404 Not Found" page: the repo is private or deleted. Ask your teacher or classmate for the right link, or use the fallback below.
+The repo opens normally: check the exact spelling (ajay-raut, spnodeserver) and that the branch is main, not master. Tell me what the branch dropdown says.
+
+Fallback: create your own spnodeserver repo (works regardless)
+
+On GitHub, create a new Public repository named spnodeserver with a README.
+Add three files using Add file → Create new file.
+
+package.json:
+
+json
+{
+  "name": "spnodeserver",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" }
+}
+
+server.js:
+
+javascript
+const http = require('http');
+http.createServer((req, res) => {
+  res.end('Hello from my Node server on port 5000');
+}).listen(5000, () => console.log('Listening on 5000'));
+
+Dockerfile:
+
+dockerfile
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json .
+COPY server.js .
+EXPOSE 5000
+CMD ["npm", "start"]
+In the pipeline, change the URL in the Fetch code stage to your repo:
+https://github.com/harshad-salekar/spnodeserver.git
+Save and click Build Now.
+
+What success looks like
+
+Four green stages.
+The console shows a docker ps table with nodeserver and 0.0.0.0:5000->5000/tcp, and ends with Finished: SUCCESS.
+
+If you use the fallback, say so in your submission, because the assignment names a different repo.
+
+Tell me what the incognito page showed (404 or the repo), and what the next build says.
+
+In the pipeline, change the URL in the Fetch code stage to your repo: where
+
+It's inside the pipeline script, in the job's configuration.
+
+Step 1: open the script
+
+Open the job 2-A2-node-docker on the Jenkins dashboard.
+Click Configure in the left menu.
+Scroll to the bottom, to the Pipeline section. You'll see the big text box with the script.
+
+Step 2: find the line
+Near the top, inside stage('Fetch code'), there is this line:
+
+groovy
+git branch: 'main', url: 'https://github.com/ajay-raut/spnodeserver.git'
+
+Step 3: change only the URL
+Replace the part between the quotes after url: so it reads:
+
+groovy
+git branch: 'main', url: 'https://github.com/harshad-salekar/spnodeserver.git'
+
+Only ajay-raut becomes harshad-salekar. Keep the quotes, the comma and the branch: 'main' part.
+
+Step 4: save and run
+
+Click Save at the bottom.
+Click Build Now.
+Open Console Output.
+
+Before you run it: the new repo must exist on your GitHub, be Public, and contain package.json, server.js and Dockerfile (the three files from my last message). Otherwise the fetch fails the same way.
+
+Tell me whether you could see that git branch: ... line, and what the new build's console says.
+
+okk done
+
+Gauging whether the build actually completed before proceeding.
+
+I'm assuming the new build was green, which means four stages, a docker ps table showing nodeserver, and Finished: SUCCESS. If any stage was red, send me the error before going on.
+
+Set A Q3: PostgreSQL container with a secret password. The password lives in Jenkins credentials, and the pipeline reads it with withCredentials, so it never appears in the script.
+
+Step 8: store the password in Jenkins
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click Add Credentials.
+Kind: Secret text (pick it from the list, then click Next if the screen asks).
+Scope: Global.
+Secret: a password of your choice, for example MyPgPass123.
+ID: postgres-password (exactly this).
+Click Create.
+
+Step 9: create the pipeline
+
+Click New Item, name it 2-A3-postgres, choose Pipeline, and click OK.
+Under Pipeline, keep Pipeline script selected and paste:
+groovy
+pipeline {
+    agent { label 'built-in' }
+
+    stages {
+        stage('Run PostgreSQL') {
+            steps {
+                withCredentials([string(credentialsId: 'postgres-password', variable: 'PG_PASS')]) {
+                    sh 'docker rm -f some-postgres || true'
+                    sh 'docker run -d --name some-postgres -e POSTGRES_PASSWORD=$PG_PASS postgres'
+                }
+                sh 'docker ps'
+            }
+        }
+    }
+}
+Click Save, then Build Now.
+
+Two details worth knowing (examiners ask about them)
+
+The sh commands use single quotes. That makes the shell, not Groovy, read $PG_PASS, so the secret is never interpolated into the script text.
+Jenkins masks the value in the log, so any place the password would print shows ****.
+
+What to check
+
+The console ends with Finished: SUCCESS.
+The docker ps table lists some-postgres with image postgres and port 5432/tcp.
+The password isn't visible anywhere in the console, only **** if it appears at all.
+In Command Prompt, docker ps also shows the container running.
+
+The first run downloads the postgres image, so it may take a minute or two.
+
+Clean up afterwards: run docker rm -f some-postgres in Command Prompt when you're done so the container doesn't keep running.
+
+Tell me what the console shows. If it fails, paste the last 20 lines.
+
+done
+
+I'm assuming some-postgres appeared in the docker ps table, the password showed only as ****, and the build was green. Tell me if any of that didn't happen.
+
+Set A Q4 has to wait. It needs the AWS EC2 cloud agent from Assignment 1 Set C, and that's still unfinished: your instance wasn't running, we never got the SSH login working, and the AMI isn't built yet. Doing it now would stall us. We'll go to Set B and come back to the EC2 agent after that, so Q4 and Assignment 1 Set C are done together.
+
+One reminder for later: you pasted an AWS secret key into our chat, so make sure the old key is deleted in IAM and a new one created.
+
+Set B Q1: Maven build, versioned WAR, tests, Slack. We do the pipeline first and add Slack as a separate step afterwards.
+
+Step 10: create the pipeline (without Slack)
+
+Click New Item, name it 2-B1-vprofile-slack, choose Pipeline, and click OK.
+Under Pipeline, keep Pipeline script selected and paste:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    tools {
+        maven 'maven 3.9.10'
+        jdk 'openjdk 21.0.7'
+    }
+
+    stages {
+        stage('Fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('Build the code') {
+            steps {
+                sh 'mvn clean package -DskipTests'
+                sh 'mkdir -p versions'
+                sh 'cp target/vprofile-v2.war versions/vprofile-${BUILD_ID}-$(date +%Y%m%d%H%M%S).war'
+                sh 'ls -l versions'
+            }
+        }
+
+        stage('Unit test') {
+            steps {
+                sh 'mvn test'
+            }
+        }
+    }
+}
+Click Save, then Build Now.
+
+What to check
+
+The Stage View shows three green stages.
+After the build, the console prints a versions listing with a file like vprofile-1-20261013123500.war.
+The build ends with Finished: SUCCESS.
+
+About the file name: the assignment text leaves the name format blank, so I used projectname-buildid-timestamp.war, the same pattern as Assignment 1. If your sheet specifies a different format, tell me and I'll change the cp line.
+
+Tell me whether the three stages ran green and the file appeared in versions. Slack comes next, and it needs a Slack workspace and a channel called #jenkinsserver. Do you already have a Slack account? If not, creating a free workspace takes about 2 minutes and I'll walk you through it.
+
+done
+
+Outlining Jenkins Slack integration steps.
+
+I'm assuming the three stages ran green and the WAR appeared in versions. You didn't say whether you have Slack, so I'll start from zero. Skip any step you've already done.
+
+Step 11: Slack workspace and channel
+
+Go to slack.com and click Get started. Sign in with your email and create a free workspace. Name it anything, for example harshad-jenkins.
+Note your workspace address. It looks like harshad-jenkins.slack.com, and the part before .slack.com is the workspace name we'll use in Jenkins.
+In the left sidebar, next to Channels, click + → Create a channel. Name it jenkinsserver and click Create. The channel is now #jenkinsserver.
+
+Step 12: install the Slack plugin in Jenkins
+
+Go to Manage Jenkins → Plugins → Available plugins.
+Search for Slack Notification, tick it, and click Install.
+Tick Restart Jenkins when installation is complete, wait a minute, and log in again. If it's already under Installed plugins, skip this.
+
+Step 13: create a Slack app and get its token
+
+Open api.slack.com/apps and click Create New App → From scratch.
+App Name: Jenkins. Pick your workspace and click Create App.
+In the left menu, click OAuth & Permissions.
+Scroll to Scopes → Bot Token Scopes, click Add an OAuth Scope, and add chat:write. Add chat:write.public too, so it can post without being invited.
+Scroll up and click Install to Workspace → Allow.
+Copy the Bot User OAuth Token. It starts with xoxb-.
+
+Keep the token private. Don't paste it into this chat, GitHub or a screenshot. We'll put it straight into Jenkins, where it is stored as a credential. If it ever leaks, you can revoke it on that same Slack page and create a new one.
+
+Step 14: tell Jenkins about the token
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click Add Credentials and choose Secret text.
+Secret: paste the xoxb- token.
+ID: slack-token
+Click Create.
+
+Tell me when you've done Steps 11 to 14. Then we configure the Slack settings and add the notification block to the pipeline. If the plugin didn't install, or Slack asks for something I haven't described, tell me what the screen says.
+
+Slack has changed that screen. Blank app is the new version of "From scratch".
+
+Click Blank app. It should get a blue outline.
+Click Continue.
+App Name: Jenkins, and pick your workspace from the dropdown.
+Click Create App.
+
+The next page is the app's settings page. Don't pick Starter app or AI agent, because they add features we don't need.
+
+Then add the permissions
+
+In the left menu, click OAuth & Permissions.
+Scroll down to Scopes, find Bot Token Scopes, and click Add an OAuth Scope.
+Add chat:write, then click Add an OAuth Scope again and add chat:write.public.
+Scroll back up and click Install to Workspace (it may say Install to your-workspace-name), then Allow.
+Copy the Bot User OAuth Token (it starts with xoxb-) but don't paste it into this chat.
+
+If the screen after Continue looks different, or the OAuth & Permissions menu isn't there, tell me what you see. A screenshot works, but hide any token shown in it.
+
+Then put the token into Jenkins as Step 14 describes: Manage Jenkins → Credentials → System → Global credentials (unrestricted) → Add Credentials, kind Secret text, ID slack-token.
+
+Tell me when the token is saved in Jenkins.
+
+done
+
+Setting up Jenkins notifications through Slack integration.
+
+Step 15: configure Slack in Jenkins
+
+Go to Manage Jenkins → System and scroll to the Slack section.
+Workspace: the part of your Slack address before .slack.com (for example harshad-jenkins).
+Credential: select slack-token from the dropdown.
+Tick Custom Slack app bot user. The token you saved is a bot token, so this box must be ticked.
+Default channel / member id: #jenkinsserver
+Click Test Connection. It should say Success, and a test message appears in #jenkinsserver.
+Click Save.
+
+If the test says not_in_channel or channel_not_found, open Slack, go to #jenkinsserver, and type /invite @Jenkins. Then test again.
+
+Step 16: add the Slack notification to the pipeline
+
+Open 2-B1-vprofile-slack → Configure.
+Replace the whole script with this (it's the earlier one plus a post block):
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    tools {
+        maven 'maven 3.9.10'
+        jdk 'openjdk 21.0.7'
+    }
+
+    stages {
+        stage('Fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('Build the code') {
+            steps {
+                sh 'mvn clean package -DskipTests'
+                sh 'mkdir -p versions'
+                sh 'cp target/vprofile-v2.war versions/vprofile-${BUILD_ID}-$(date +%Y%m%d%H%M%S).war'
+                sh 'ls -l versions'
+            }
+        }
+
+        stage('Unit test') {
+            steps {
+                sh 'mvn test'
+            }
+        }
+    }
+
+    post {
+        always {
+            script {
+                def colorMap = [
+                    'SUCCESS': 'good',
+                    'FAILURE': 'danger',
+                    'UNSTABLE': 'warning'
+                ]
+                def result = currentBuild.currentResult
+                slackSend(
+                    channel: '#jenkinsserver',
+                    color: colorMap.get(result, '#808080'),
+                    message: "*${result}*: Job '${env.JOB_NAME}' build #${env.BUILD_NUMBER}\nMore info: ${env.BUILD_URL}"
+                )
+            }
+        }
+    }
+}
+Click Save, then Build Now.
+
+What to check
+
+The pipeline is green.
+A message appears in #jenkinsserver with a green side bar, showing SUCCESS: Job '2-B1-vprofile-slack' build #N and a link.
+
+Test the red color
+
+Change sh 'mvn test' to sh 'exit 1', save, and build.
+The message should come with a red bar and say FAILURE.
+Change it back.
+
+The assignment leaves the message format blank, as it did with the file name. I used a common format. If your sheet shows a specific one, send it to me and I'll match it.
+
+Tell me whether the test connection said Success, and what colour the Slack message was.
+
+done
+
+Setting up a Docker Hub push pipeline for a private repository.
+
+I'm assuming both Slack messages arrived (green for success, red for the forced failure) and that you changed sh 'exit 1' back to sh 'mvn test'. Tell me if either didn't happen.
+
+Set B Q2: build the Docker image and push it to Docker Hub. The assignment's repo wasn't reachable earlier, so we use your own spnodeserver repo with the three files we made.
+
+Step 17: create the credential with the ID the question requires
+
+You already have dockerhub-creds from Assignment 1, but this question names the ID docker-hub-credentials, so we create a second one.
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click Add Credentials and choose Username with password.
+Username: harshadsalekar
+Password: your Docker Hub access token. If you've lost it, create a new one in Docker Hub under Account settings → Personal access tokens, with Read & Write.
+ID: docker-hub-credentials
+Click Create.
+
+Step 18: create the pipeline
+
+Click New Item, name it 2-B2-docker-push, choose Pipeline, and click OK.
+Under Pipeline, keep Pipeline script selected and paste:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    environment {
+        IMAGE_NAME = 'harshadsalekar/my-node-app'
+    }
+
+    stages {
+        stage('Fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/harshad-salekar/spnodeserver.git'
+            }
+        }
+
+        stage('Build image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh 'docker build -t $IMAGE_NAME:$BUILD_NUMBER -t $IMAGE_NAME:latest .'
+                }
+            }
+        }
+
+        stage('Push image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh 'echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin'
+                    sh 'docker push $IMAGE_NAME:latest'
+                    sh 'docker push $IMAGE_NAME:$BUILD_NUMBER'
+                    sh 'docker logout'
+                }
+            }
+        }
+    }
+}
+Click Save, then Build Now.
+
+What this does
+
+It uses withCredentials to inject your Docker Hub login, so it is never written in the script, and the single-quoted sh strings keep the secret out of Groovy.
+It tags the image with both latest and the build number, then pushes both.
+
+About the tag format: the question leaves the tag format blank, as the earlier ones did. I used harshadsalekar/my-node-app:<BUILD_NUMBER>. If your sheet gives a different format, send it and I'll change it.
+
+What to check
+
+The Stage View shows three green stages.
+The console shows Login Succeeded and two push sections ending with digest: sha256:....
+On hub.docker.com, the repository my-node-app lists the tags latest and 1.
+
+Make sure Docker Desktop is running first. Tell me what the Stage View shows, and paste the last 20 lines of the console if something is red.
+
+Pasted text.txt
+
+The pipeline is fine. The Docker Hub token stored in the new docker-hub-credentials entry is the problem. Fetch and build both passed and Login Succeeded appeared, but the push failed with:
+
+authentication required - access token has insufficient scopes
+
+A login works with any valid token, but pushing needs Read & Write permission, and this token doesn't have it. It was probably created as Read-only or Public repo read-only, or the password field holds something else.
+
+Step 1: create a new token with write access
+
+Sign in at hub.docker.com.
+Click your profile picture → Account settings → Personal access tokens.
+Click Generate new token.
+Description: jenkins-push.
+Access permissions: choose Read & Write (not Read-only and not Public Repo Read-only).
+Click Generate and copy the token right away. It's shown only once, and you shouldn't paste it into this chat.
+
+Step 2: update the Jenkins credential
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click docker-hub-credentials, then Update.
+Next to Password, click Change Password and paste the new token with no spaces.
+Check that Username is harshadsalekar, exactly, in lowercase.
+Click Save.
+
+Step 3: run it again
+
+Open 2-B2-docker-push and click Build Now.
+The console should show Login Succeeded, then two pushes ending in digest: sha256:..., and Finished: SUCCESS.
+On Docker Hub, the repository my-node-app should list the tags latest and the build number (the next build is 2).
+
+Your older credential dockerhub-creds worked for pushes in Assignment 1, so its token has write access. As a quick check, you can temporarily change credentialsId: 'docker-hub-credentials' to 'dockerhub-creds' in both places in the script. But keep the required ID docker-hub-credentials for your final submission, with a Read & Write token inside it.
+
+Tell me whether the retry succeeded and which tags you see on Docker Hub.
+
+Started by user Harshad Santosh Salekar
+
+[Pipeline] Start of Pipeline
+[Pipeline] node
+Running on Jenkins
+ in C:\ProgramData\Jenkins\.jenkins\workspace\2-B2-docker-push
+[Pipeline] {
+[Pipeline] withEnv
+[Pipeline] {
+[Pipeline] stage
+[Pipeline] { (Fetch code)
+[Pipeline] git
+The recommended git tool is: NONE
+No credentials specified
+
+git.exe rev-parse --resolve-git-dir C:\ProgramData\Jenkins\.jenkins\workspace\2-B2-docker-push\.git # timeout=10
+
+Fetching changes from the remote Git repository
+
+git.exe config remote.origin.url https://github.com/harshad-salekar/spnodeserver.git # timeout=10
+
+Fetching upstream changes from https://github.com/harshad-salekar/spnodeserver.git
+
+git.exe --version # timeout=10
+git --version # 'git version 2.55.0.windows.2'
+git.exe fetch --tags --force --progress -- https://github.com/harshad-salekar/spnodeserver.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+git.exe rev-parse "refs/remotes/origin/main^{commit}" # timeout=10
+
+Checking out Revision 7a411980dea4d43835d01f4414d918561e05c9b1 (refs/remotes/origin/main)
+
+git.exe config core.sparsecheckout # timeout=10
+git.exe checkout -f 7a411980dea4d43835d01f4414d918561e05c9b1 # timeout=10
+git.exe branch -a -v --no-abbrev # timeout=10
+git.exe branch -D main # timeout=10
+git.exe checkout -b main 7a411980dea4d43835d01f4414d918561e05c9b1 # timeout=10
+
+Commit message: "Add Dockerfile for Node.js application"
+
+git.exe rev-list --no-walk 7a411980dea4d43835d01f4414d918561e05c9b1 # timeout=10
+
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] stage
+[Pipeline] { (Build image)
+[Pipeline] withCredentials
+Masking supported pattern matches of %DH_PASS%
+[Pipeline] {
+[Pipeline] sh
++ docker build -t harshadsalekar/my-node-app:2 -t harshadsalekar/my-node-app:latest .
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 146B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:20-alpine
+#2 ...
+
+#3 [auth] library/node:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:20-alpine
+#2 ERROR: failed to authorize: failed to fetch oauth token: unexpected status from GET request to https://auth.docker.io/token?scope=repository%3Alibrary%2Fnode%3Apull&service=registry.docker.io: 401 Unauthorized: incorrect username or password
+------
+
+[internal] load metadata for docker.io/library/node:20-alpine:
+
+------
+Dockerfile:1
+--------------------
+   1 | >>> FROM node:20-alpine
+   2 |     WORKDIR /app
+   3 |     COPY package.json .
+--------------------
+ERROR: failed to build: failed to solve: failed to fetch oauth token: unexpected status from GET request to https://auth.docker.io/token?scope=repository%3Alibrary%2Fnode%3Apull&service=registry.docker.io: 401 Unauthorized: incorrect username or password
+[Pipeline] }
+[Pipeline] // withCredentials
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] stage
+[Pipeline] { (Push image)
+Stage "Push image" skipped due to earlier failure(s)
+[Pipeline] getContext
+[Pipeline] }
+[Pipeline] // stage
+[Pipeline] }
+[Pipeline] // withEnv
+[Pipeline] }
+[Pipeline] // node
+[Pipeline] End of Pipeline
+ERROR: script returned exit code 1
+Finished: FAILURE
+
+Diagnosing a Docker login failure during image build.
+
+The Fetch code stage passed, but the build now fails with 401 Unauthorized: incorrect username or password while pulling node:20-alpine, a public image that needs no login. The cause is the previous run: its push failed before the docker logout line, so the old token stayed saved in Docker's login store for the Jenkins service. Docker sends that saved login even for public images, and since the old token is now invalid, the pull is rejected.
+
+The fix is to log out first, and to make every run log out even when it fails.
+
+Step 1: replace the pipeline script
+
+Open 2-B2-docker-push → Configure.
+Replace the whole script with this:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    environment {
+        IMAGE_NAME = 'harshadsalekar/my-node-app'
+    }
+
+    stages {
+        stage('Clear old login') {
+            steps {
+                sh 'docker logout || true'
+            }
+        }
+
+        stage('Fetch code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/harshad-salekar/spnodeserver.git'
+            }
+        }
+
+        stage('Build image') {
+            steps {
+                sh 'docker build -t $IMAGE_NAME:$BUILD_NUMBER -t $IMAGE_NAME:latest .'
+            }
+        }
+
+        stage('Push image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh 'echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin'
+                    sh 'docker push $IMAGE_NAME:latest'
+                    sh 'docker push $IMAGE_NAME:$BUILD_NUMBER'
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker logout || true'
+        }
+    }
+}
+Click Save, then Build Now.
+
+What changed and why
+
+Clear old login removes the stale saved login before anything else.
+The build stage no longer needs credentials, because nothing is pulled from a private registry. Credentials are used only in Push image, which is where withCredentials matters for the assignment.
+The post { always } block logs out at the end even if a push fails, so this problem can't come back.
+
+What to check
+
+The Stage View shows four green stages.
+The console shows Login Succeeded and two pushes ending with digest: sha256:....
+Docker Hub → my-node-app → Tags lists latest and 3 (the build number is now 3).
+
+If the push fails again with insufficient scopes, the token inside docker-hub-credentials still doesn't have Read & Write. Create a new token with that permission in Docker Hub, paste it into the credential, and run the build again.
+
+Tell me whether all four stages went green and which tags Docker Hub shows.
+
+done
+
+Setting up a Sonar and Checkstyle pipeline check.
+
+I'm assuming the four stages went green and Docker Hub shows the tags latest and 3. If a stage was red, tell me which one before we continue.
+
+Set B Q3: build, test and analyse the atom branch with Checkstyle and SonarQube. The question needs a SonarQube server, and we'll run one on your PC with Docker. We'll go in this order: server, then Jenkins settings, then the pipeline.
+
+Step 19: start SonarQube
+
+SonarQube needs about 4 GB of free RAM. Close heavy apps first.
+
+Make sure Docker Desktop shows Engine running.
+In Command Prompt, run:
+docker run -d --name sonarqube -p 9000:9000 sonarqube:community
+Wait 2 to 3 minutes. It prints a container ID right away, but the server needs time to start.
+Open http://localhost:9000 in your browser. If you see a login page, it's ready. If the page doesn't load yet, wait another minute and refresh.
+Log in with username admin and password admin. It asks you to set a new password, so choose one and remember it.
+
+Step 20: create a token for Jenkins
+
+Click your avatar (top right) → My Account → Security.
+Under Generate Tokens, enter the name jenkins, choose type Global Analysis Token (or User Token if that's the only option), and click Generate.
+Copy the token. It's shown only once, so don't paste it into this chat.
+
+If the container stops by itself
+Run docker logs sonarqube. A line mentioning max virtual memory areas vm.max_map_count means a Linux setting is too low for WSL2. If you see it, send me that line, and I'll give you the fix.
+
+Tell me:
+
+Does http://localhost:9000 show the SonarQube login page?
+Is the jenkins token created and saved somewhere private?
+
+Next, we add the token to Jenkins and configure the scanner and server names the question requires (sonarscaner720 and sonarserver).
+
+done
+
+Setting up Jenkins integration with SonarQube for code analysis.
+
+Step 21: connect Jenkins to SonarQube
+
+21a. Install the plugin
+
+Go to Manage Jenkins → Plugins → Available plugins.
+Search for SonarQube Scanner, tick it, and click Install.
+Tick Restart Jenkins when installation is complete, wait a minute, and log in again. Skip this if it's already under Installed plugins.
+
+21b. Save the SonarQube token in Jenkins
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click Add Credentials and choose Secret text.
+Secret: the jenkins token from SonarQube.
+ID: sonar-token
+Click Create.
+
+21c. Add the server (the name sonarserver is required)
+
+Go to Manage Jenkins → System and scroll to SonarQube servers.
+Tick Environment variables → Enable injection of SonarQube server configuration as build environment variables.
+Click Add SonarQube.
+Name: sonarserver
+Server URL: http://localhost:9000
+Server authentication token: select sonar-token.
+Click Save.
+
+21d. Add the scanner tool (the name sonarscaner720 is required)
+The assignment spells it sonarscaner720, with one n in "scaner". Copy it exactly.
+
+Go to Manage Jenkins → Tools and scroll to SonarQube Scanner installations.
+Click Add SonarQube Scanner.
+Name: sonarscaner720
+Keep Install automatically ticked and choose the newest 7.2.x version in the list.
+Click Save.
+
+21e. Add a webhook, so Jenkins can read the Quality Gate result
+
+In SonarQube (http://localhost:9000), go to Administration → Configuration → Webhooks.
+Click Create.
+Name: jenkins
+URL: http://host.docker.internal:8080/sonarqube-webhook/ (keep the trailing slash). SonarQube runs inside Docker, so localhost would point at the container itself, and host.docker.internal reaches your PC.
+Click Create.
+
+If SonarQube refuses the URL with a message about local or private addresses, tell me, because there's a setting we can change when starting the container.
+
+Tell me:
+
+Is SonarQube servers showing sonarserver and the tool sonarscaner720 saved?
+Did the webhook get created?
+
+Next is the pipeline itself, and I'll check that your atom branch has the Checkstyle plugin it needs.
+
+Invalid URL: loopback, wildcard, link-local, site-local, multicast, cloud metadata addresses and addresses of the SonarQube server itself are not allowed for webhooks
+
+SonarQube is blocking the webhook URL because it points to a local address, and host.docker.internal resolves to one. That's a safety setting, and you can turn it off for a local setup by restarting SonarQube with an extra option. Your data stays, because a restart with a volume keeps it. To be safe, we'll recreate the container with a named volume.
+
+Step 22: restart SonarQube allowing local webhooks
+
+In Command Prompt, remove the old container:
+docker rm -f sonarqube
+Start it again with the extra setting and a volume that keeps your data:
+docker run -d --name sonarqube -p 9000:9000 -e SONAR_VALIDATEWEBHOOKS=false -v sonarqube_data:/opt/sonarqube/data -v sonarqube_extensions:/opt/sonarqube/extensions sonarqube:community
+Wait 2 to 3 minutes, then open http://localhost:9000.
+
+Because this container is new, a few earlier things are gone and need redoing
+
+The admin login is back to username admin, password admin, and it asks for a new password again.
+The token no longer exists. Create it again: avatar → My Account → Security → Generate Tokens, name jenkins, then copy it.
+In Jenkins, update the sonar-token credential: Manage Jenkins → Credentials → ... → sonar-token → Update → Change Secret, and paste the new token. No other Jenkins setting changes.
+
+Add the webhook again
+
+In SonarQube, go to Administration → Configuration → Webhooks → Create.
+Name: jenkins
+URL: http://host.docker.internal:8080/sonarqube-webhook/
+Click Create. It should now be accepted.
+
+Check that the webhook can reach Jenkins
+
+On the webhooks list, click the small icon on the right of jenkins to see deliveries, once you've run an analysis.
+The first real test happens when the pipeline runs, so a delivery showing 200 there means it works.
+
+If the URL is still rejected, tell me the exact message, and make sure the container really started with -e SONAR_VALIDATEWEBHOOKS=false. You can check with docker inspect sonarqube.
+
+Tell me when the webhook is saved. After that, we write the pipeline.
+
+The token no longer exists. Create it again: avatar → My Account → Security → Generate Tokens, name jenkins, then copy it. which token type
+
+Choose Global Analysis Token. It's the type made for CI tools like Jenkins.
+
+In SonarQube, click your avatar (top right) → My Account → Security.
+Under Generate Tokens, fill in:
+Name: jenkins
+Type: Global Analysis Token
+Expires in: 30 days is fine for an assignment (or No expiration if you'd rather not worry about it).
+Click Generate.
+Copy the token at once, because it's shown only once.
+
+Why this type
+
+Global Analysis Token can run analysis on any project and can also create the project on first run, which our pipeline relies on.
+Project Analysis Token only works for one existing project, and User Token acts as you with all your permissions, so neither is right for us.
+
+Then update Jenkins
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click sonar-token, then Update.
+Next to Secret, click Change Secret and paste the new token.
+Click Save.
+
+If Global Analysis Token isn't in the dropdown, pick User Token. It also works.
+
+Tell me when the token is saved in Jenkins and the webhook has been created.
+
+done
+
+Both pieces are in place. Here is the last piece for Set B Q3, the pipeline.
+
+Step 23: create the pipeline
+
+Click New Item, name it 2-B3-sonar-analysis, choose Pipeline, and click OK.
+Under Pipeline, keep Pipeline script selected and paste:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+
+    tools {
+        maven 'maven 3.9.10'
+        jdk 'openjdk 21.0.7'
+    }
+
+    stages {
+        stage('Fetch code') {
+            steps {
+                git branch: 'atom', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn install -DskipTests'
+            }
+            post {
+                success {
+                    archiveArtifacts artifacts: 'target/*.war'
+                }
+            }
+        }
+
+        stage('Unit Test') {
+            steps {
+                sh 'mvn test'
+            }
+        }
+
+        stage('Checkstyle Analysis') {
+            steps {
+                sh 'mvn checkstyle:checkstyle'
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            environment {
+                scannerHome = tool 'sonarscaner720'
+            }
+            steps {
+                withSonarQubeEnv('sonarserver') {
+                    bat """
+                    "${scannerHome}\\bin\\sonar-scanner.bat" ^
+                      -Dsonar.projectKey=jenkins ^
+                      -Dsonar.projectName=jenkins ^
+                      -Dsonar.projectVersion=1.0 ^
+                      -Dsonar.sources=src/ ^
+                      -Dsonar.java.binaries=target/test-classes/com/visualpathit/account/controllerTest/ ^
+                      -Dsonar.junit.reportsPath=target/surefire-reports/ ^
+                      -Dsonar.jacoco.reportsPath=target/jacoco.exec ^
+                      -Dsonar.java.checkstyle.reportPaths=target/checkstyle-result.xml
+                    """
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+    }
+}
+Click Save, then Build Now.
+
+Notes
+
+The scanner uses bat because on Windows it is a .bat file. Everything else uses sh, as in your assignment.
+The first run downloads the scanner and Maven plugins, so allow a few minutes.
+SonarQube may print warnings about sonar.junit.reportsPath or sonar.jacoco.reportsPath being deprecated. They are only warnings. I kept those names because the question specifies them.
+
+What to check
+
+The Stage View shows six stages. Build should archive the WAR (a target/vprofile-v2.war under Build Artifacts).
+Checkstyle may print many style warnings but should still end with BUILD SUCCESS.
+At the end of SonarQube Analysis, the console shows ANALYSIS SUCCESSFUL.
+Quality Gate goes green if the gate passes. If it fails, the pipeline aborts, which is exactly what the question asks for.
+In SonarQube at http://localhost:9000, a project named jenkins appears with its results.
+
+If it fails
+
+Quality Gate hangs until the 10-minute timeout: the webhook isn't reaching Jenkins. Check SonarQube → Administration → Configuration → Webhooks for the delivery status, and send it to me.
+sonar.java.binaries errors: tell me the exact message, because newer SonarQube wants the compiled classes folder (target/classes).
+Any other red stage: paste the last 20 lines of the console and tell me which stage failed.
+
+Tell me which stages went green and what the Quality Gate stage says.
+
+lets do set c now
+
+Before starting, tell me how the 2-B3-sonar-analysis build ended. We'll leave the unfinished EC2 agent (Set A Q4 and Assignment 1 Set C) for the end, as agreed.
+
+Set C Q1: a Jenkins Shared Library
+
+The real-world idea: a company has 50 pipelines that all build with Maven, notify a team and name artifacts the same way. Instead of copying that code into 50 Jenkinsfiles, it lives once in a shared library, and every pipeline just calls it. Each folder has a different job:
+
+Folder	What goes in it	Our example
+vars/	Simple steps that pipelines call like built-in commands	buildApp() and notifyTeam()
+src/	Real Groovy classes with reusable logic	VersionUtils, which names the WAR file
+resources/	Static files, such as templates, loaded with libraryResource	report.txt, a build report template
+
+Step 24: create the library repo on GitHub
+
+On GitHub, click New, name it jenkins-shared-lib, choose Public, tick Add a README file, and click Create repository.
+Add each file below with Add file → Create new file. Type the full path, including the folder names, in the name box, and GitHub creates the folders for you.
+
+File 1: vars/buildApp.groovy
+
+groovy
+def call(Map config = [:]) {
+    String goals = config.get('goals', 'clean package -DskipTests')
+    echo "Building with goals: ${goals}"
+    sh "mvn ${goals}"
+}
+
+File 2: vars/notifyTeam.groovy
+
+groovy
+def call(String status, String channel = 'dev-team') {
+    echo "[${channel}] Build #${env.BUILD_NUMBER} of ${env.JOB_NAME} finished: ${status}"
+}
+
+File 3: src/org/company/VersionUtils.groovy
+
+groovy
+package org.company
+
+class VersionUtils implements Serializable {
+    static String artifactName(String project, String buildNumber) {
+        String stamp = new Date().format('yyyyMMddHHmmss')
+        return "${project}-${buildNumber}-${stamp}.war"
+    }
+}
+
+File 4: resources/org/company/report.txt
+
+==== BUILD REPORT ====
+Project : {{PROJECT}}
+Build   : {{BUILD}}
+Status  : {{STATUS}}
+======================
+Click Commit changes after each file.
+
+Check that the repo's main page shows the three folders vars, src and resources. Opening each should show the file inside.
+
+Tell me when all four files are committed. Step 25 is registering the library in Jenkins, and Step 26 is a pipeline that uses all three folders.
+
+assignement 1 and 2 are checked so i will give u assignment 3 now we will do same 1st and 2nd step by step
+
+Awaiting the next assignment to review.
+
+Good, send me Assignment 3 whenever you're ready. Paste the full text of the questions, as you did with Assignment 2. We'll work the same way: one step at a time, with the exact settings and scripts, and you tell me what you see before we move on.
+
+While you get it, three cleanup items from the earlier work, so nothing costs money or stays exposed:
+
+AWS access key: if you haven't yet, open IAM → Users → jenkins-ec2 → Security credentials, delete the old key that was pasted into our chat, and create a new one only if you still need it.
+AWS instances: open EC2 → Instances in Mumbai and terminate anything still running that you don't need. Stopped instances can still bill for their storage.
+Docker containers on your PC: run docker ps -a, and remove any you no longer need with docker rm -f sonarqube some-postgres nodeserver. SonarQube in particular uses a lot of RAM.
+
+Tell me if you'd like to finish Assignment 2's open items (Set A Q4 on the EC2 agent, and the shared library from Set C) before Assignment 3, or leave them. Now paste Assignment 3.
+
+Assignment 3: Deploying Configurations with Ansible Playbooks Set A: 1. Launch two new virtual machine instances. The first should run an operating system from the Debian family, and the second should run one from the Red Hat family. 2. Create a project folder containing an ansible.cfg file and an inventory file. The inventory file should contain the details for two managed nodes. Then, establish and test the connection between the Ansible control node and the two managed nodes. 3. Run following ad-hoc command: I. II. III. IV. Install apache2 on a Debian system using an Ansible ad-hoc command. Install httpd on RedHat system using an Ansible ad-hoc command. Demonstrate at least one use case of ansible.builtin.copy module using adhoc command. Demonstrate at least one use case of ansible.builtin.file module using adhoc command. V. Demonstrate at least one use case of copy module using adhoc command. VI. Demonstrate at least one use case of ansible.builtin.service module using adhoc command. VII. VIII. IX. X. Set B: Demonstrate at least one use case of ansible.builtin.apt module using adhoc command. Demonstrate at least one use case of ansible.builtin.yum module using adhoc command. Demonstrate at least one use case of ansible.builtin.user module using adhoc command. Demonstrate at least one use case of ansible.builtin.setup module using adhoc command. 1. Launch two new virtual machine instances. The first & second should run an operating system from the Debian family, and the third should run one from the Red Hat family. 2. Create a project folder containing an ansible.cfg, inventory file and playbooks folder. The inventory file should contain the details for three managed nodes. Then, establish and test the connection between the Ansible control node and the two managed nodes. 3. Create an Ansible playbook to update the apt package manager, install Java, and display the installed Java version on all managed nodes. 17 Dept. of Comp. Sci., S. P. College, Pune 4. Create an Ansible playbook to install the Nginx web server and start the Nginx service on all managed nodes. 5. Create an Ansible playbook to add multiple users on all managed nodes, ensuring that each user has a home directory. Set C: 1. Create an Ansible playbook to: I. Install the Nginx web server. II. III. IV. Download sample project files (use: https://www.tooplate.com/) . Transfer all files to the web server's document root. Ensure that the project is accessible via the managed node's public IP address in a web browser. 2. Design Ansible playbook Deploy and configure Time service idempotently on all managed nodes. (Note: use concept of conditionals and handlers)
+
+Here is the plan for Assignment 3 (Ansible). We'll do it the same way as before, one step at a time.
+
+The plan
+
+Control node: one EC2 instance where Ansible is installed and run (Ansible doesn't run natively on Windows). We'll use your browser to log in to it, so the SSH timeouts from your PC won't matter.
+Managed nodes: EC2 instances launched in AWS. Set A needs 2 (Debian family and Red Hat family), Set B needs 3, and Set C reuses them.
+Debian family means Ubuntu 22.04. Red Hat family means Amazon Linux 2023. Ansible reports Amazon Linux as RedHat, and it uses yum/dnf, so it satisfies the question without the extra licence fee that real RHEL has.
+Public IPs are needed for Set C, where you open the web page in a browser.
+
+Step 1: security group and key pair
+
+Use the Mumbai (ap-south-1) region.
+
+Open EC2 → Key Pairs → Create key pair. Name: ansible-key, type RSA, format .pem. Create it, keep the downloaded file safe, and don't paste its contents into this chat.
+Open EC2 → Security Groups → Create security group. Name: ansible-sg, Description: ansible lab.
+Add these Inbound rules:
+SSH, port 22, source Anywhere-IPv4 (0.0.0.0/0). This is a temporary lab setting, safe enough because login needs the key file, and we'll delete the group at the end.
+HTTP, port 80, source Anywhere-IPv4, for Set C.
+All traffic, source the group itself: type ansible-sg in the source box and pick it from the list. This lets the instances talk to each other.
+Click Create security group.
+
+Step 2: launch the three instances
+
+Click Launch instances three times (or once, changing the settings). For all three: Key pair ansible-key, Security group Select existing → ansible-sg, Instance type t3.micro (or t2.micro if that's the free-tier choice shown).
+
+Name	AMI	Login user
+ansible-control	Ubuntu Server 22.04 LTS	ubuntu
+node-debian	Ubuntu Server 22.04 LTS	ubuntu
+node-redhat	Amazon Linux 2023	ec2-user
+
+Wait until all three show Running with 2/2 checks passed. For each one, click it and write down the Public IPv4 address and the Private IPv4 address (they aren't secret).
+
+Cost reminder: each running instance bills by the hour. When you finish a session, select all three and use Instance state → Stop, and Terminate them when the assignment is complete.
+
+Send me the names, public IPs and private IPs of the three instances, for example ansible-control public 13.x.x.x, private 172.31.x.x. The next step is logging in to the control node from your browser and installing Ansible.
+
+All traffic, source the group itself: type ansible-sg in the source box and pick it from the list. This lets the instances talk to each other. this is not present
+
+That's because the security group doesn't exist until you click Create, and the rule that points to itself can only be added afterwards. So we do it in two passes.
+
+Pass 1: create the group with the first two rules
+
+In Create security group, add only these Inbound rules:
+SSH, port 22, source Anywhere-IPv4
+HTTP, port 80, source Anywhere-IPv4
+Click Create security group.
+
+Pass 2: add the self-referencing rule
+
+Open the group in EC2 → Security Groups and select ansible-sg.
+In the lower panel, click the Inbound rules tab, then Edit inbound rules.
+Click Add rule.
+Type: All traffic.
+Source: click the box and choose Custom. A dropdown of existing security groups appears. Type ansible and pick ansible-sg (sg-xxxx...) from the list.
+Click Save rules.
+
+You should end up with three inbound rules: SSH, HTTP, and All traffic (from ansible-sg).
+
+Why this rule matters: the control node connects to the managed nodes by their private IPs, and by default the group doesn't allow instances to reach each other. This rule opens that path.
+
+If you can't pick the group in the Source box
+
+Make sure you chose Custom (not Anywhere or My IP) before clicking in the box.
+Or paste the group's ID. In the security groups list, the ID is the sg-... value in the Security group ID column.
+
+Tell me when the group has three rules. Then launch the three instances (Step 2 in my last message) and send me their names, public IPs and private IPs.
+
+done
+
+Guiding setup toward launching cloud server instances.
+
+Now launch the three instances. Do the first one in full, then repeat for the others with the changes in the table.
+
+Step 2: launch ansible-control
+
+Open EC2 → Instances → Launch instances (region Mumbai).
+Name: ansible-control
+Application and OS Images: click Ubuntu, and choose Ubuntu Server 22.04 LTS.
+Instance type: t3.micro (or t2.micro if that's the one marked free-tier eligible).
+Key pair: select ansible-key.
+Network settings: click Edit, and under Firewall (security groups) choose Select existing security group, then pick ansible-sg.
+Leave the storage at the default.
+Click Launch instance.
+
+Repeat for the other two
+
+Name	OS image	Everything else
+node-debian	Ubuntu Server 22.04 LTS	same key pair, same security group
+node-redhat	Amazon Linux 2023	same key pair, same security group
+
+You can also launch the two nodes together: in Launch instances, set Number of instances to 1 each time. It's easier to name them correctly one by one.
+
+Collect the addresses
+
+Open EC2 → Instances and wait until all three show Running and 2/2 checks passed.
+Click each instance and copy two values from the Details panel:
+Public IPv4 address (for example 13.233.x.x)
+Private IPv4 address (for example 172.31.x.x)
+Send them to me in this form (these addresses aren't secret):
+ansible-control  public 13.x.x.x   private 172.31.x.x
+node-debian      public 13.x.x.x   private 172.31.x.x
+node-redhat      public 13.x.x.x   private 172.31.x.x
+
+Things to know
+
+If Public IPv4 address is empty for an instance, it didn't get a public IP. Tell me, and we'll fix it.
+Stopping and restarting an instance changes its public IP, but its private IP stays the same. That's why the Ansible inventory will use private IPs.
+
+Next I'll show you how to log in to the control node from your browser (EC2 Instance Connect), which avoids the SSH timeouts you had from your PC, and then install Ansible.
+
+failed to launch instance
+
+The error text matters here, so the first step is to read it.
+
+Step 1: read the exact message
+At the top of the page, a red banner appears after you click Launch instance. Open it, or click Instances and check the notification. Copy the message and send it to me.
+
+The most common causes, and the fix for each
+
+Message contains	What it means	Fix
+pending verification or account is currently being verified	A new AWS account isn't fully activated yet	Wait up to a few hours (sometimes 24). Check your email for AWS messages. Launching works once it's verified.
+not eligible for Free Tier or Invalid instance type	The instance type isn't allowed on your plan	Choose the type marked Free tier eligible in the dropdown (often t2.micro or t3.micro). Use the same type for all three.
+InsufficientInstanceCapacity	AWS has no capacity in that zone right now	In Network settings → Edit, choose a different Subnet (another availability zone), or try again in a few minutes.
+VcpuLimitExceeded or You have requested more vCPU capacity	Your new account has a small instance limit	Launch fewer at once (you may only be allowed a few), or terminate any leftover instances from earlier work.
+security group ... does not exist or different VPC	The security group and the subnet don't match	In Network settings, pick the same VPC that ansible-sg belongs to, then choose the group again.
+key pair ... does not exist	The key pair is in another region	Check the region at the top right says Mumbai, and that ansible-key appears under Key Pairs there.
+
+Step 2: quick checks
+
+Confirm the region is Asia Pacific (Mumbai) ap-south-1.
+Open EC2 → Instances and make sure you don't have old instances still running, such as agent-base from Assignment 1. Terminate them if so.
+Make sure the instance type is the Free tier eligible one.
+
+Tell me the exact message from the red banner. With that I can say which fix applies. If it mentions verification, check your email and the AWS Billing page, because that one only needs waiting.
+
+Microsoft SQL Server is not supported for the instance type 't3.micro'
+
+You picked the wrong operating system image, not a wrong size. The message says Microsoft SQL Server is on it, and the lab needs plain Ubuntu and Amazon Linux. The usual cause is clicking the Quick Start tab above the OS list and landing on a Windows or SQL Server image.
+
+Fix: pick the image again
+
+On the Launch instance page, scroll to Application and OS Images (Amazon Machine Image).
+Look at the row of OS tiles. Click Ubuntu (not Windows, not Red Hat, not Microsoft SQL Server, not Browse more AMIs).
+In the dropdown below the tiles, select Ubuntu Server 22.04 LTS (HVM), SSD Volume Type.
+Check that the box underneath says the architecture is 64-bit (x86).
+
+Then keep these settings:
+
+Instance type: t3.micro (or t2.micro if that's the free-tier one).
+Key pair: ansible-key.
+Security group: Select existing → ansible-sg.
+
+For the Red Hat family instance
+
+Click the Amazon Linux tile.
+Select Amazon Linux 2023 AMI (64-bit x86).
+
+A quick check before you click Launch
+Look at the Summary panel on the right side of the page. For Ubuntu it should say Ubuntu Server 22.04 LTS, and for the other one Amazon Linux 2023 AMI. If you see SQL Server, Windows or RHEL anywhere, go back and pick the image again.
+
+Tell me whether the instance launches now and what the Summary showed. If it still fails, send me the new message.
+
+Software Image (AMI)
+Ubuntu Server 22.04 with SQL Server 2022 Standard Edition AMI provided by Amazon.
+
+That's the cause. The selected image is Ubuntu Server 22.04 with SQL Server 2022 Standard Edition, a paid database image built on Ubuntu, and not plain Ubuntu. It doesn't run on t3.micro, and you don't want it for this lab anyway.
+
+Fix: switch to plain Ubuntu
+
+On the Launch instance page, scroll to Application and OS Images.
+Click the Ubuntu tile in the row of OS logos.
+Look at the dropdown under the tiles. If the name says "SQL Server", click it and choose Ubuntu Server 22.04 LTS (HVM), SSD Volume Type instead.
+Check that Software Image (AMI) under the dropdown now says only something like Canonical, Ubuntu, 22.04, amd64 jammy image, with no mention of SQL Server.
+
+If the dropdown only offers SQL Server images
+
+Click Browse more AMIs (right of the OS tiles).
+In the search box, type ubuntu 22.04 lts and press Enter.
+On the Quickstart AMIs tab, pick the one named Ubuntu Server 22.04 LTS (HVM), SSD Volume Type, with the Free tier eligible label, and click Select.
+
+Check the Summary panel before launching
+On the right side of the page, the Summary should say Ubuntu Server 22.04 LTS and nothing about SQL Server. Also check:
+
+Instance type: t3.micro (or t2.micro if that's the free-tier one)
+Key pair: ansible-key
+Security group: ansible-sg
+
+Then click Launch instance. Use the same plain Ubuntu image for ansible-control and node-debian, and Amazon Linux 2023 AMI for node-redhat.
+
+Tell me whether it launched. If a new error shows, send me the exact message.
+
+i used ubuntu server 26
+
+Checking Ubuntu version support and package compatibility details.
+
+That's fine. Ubuntu 26.04 is a current LTS release, and it counts as the Debian family. It is newer than what I've been writing examples for, so I'll write the commands to work on any recent Ubuntu. For example, the Java playbook will install default-jdk, which picks whatever version the OS offers, instead of a fixed version number.
+
+Two rules
+
+Use the same Ubuntu version on both Ubuntu machines, ansible-control and node-debian, so they behave the same.
+If something odd shows up later that looks like a version problem (a package not found, or an Ansible install error), the fallback is to relaunch the instance with Ubuntu Server 24.04 LTS. I'll tell you if it comes to that.
+
+Check that it's the plain image. In the instance's details, the AMI name should be something like ubuntu/images/hvm-ssd.../ubuntu-...-26.04-amd64-server-... with no mention of SQL Server.
+
+Where you are now
+
+Did all three instances launch? They should be ansible-control (Ubuntu), node-debian (Ubuntu) and node-redhat (Amazon Linux 2023).
+Do all three show Running and 2/2 checks passed?
+
+Please send me the addresses in this form:
+
+ansible-control  public 13.x.x.x   private 172.31.x.x
+node-debian      public 13.x.x.x   private 172.31.x.x
+node-redhat      public 13.x.x.x   private 172.31.x.x
+
+If one failed to launch, tell me which one and the exact message. The next step is opening a terminal on ansible-control from your browser and installing Ansible.
+
+done
+
+Setting up server access to gather network details.
+
+You haven't sent the addresses yet, so I'm continuing with the part that doesn't need them: opening a terminal on the control node in your browser and installing Ansible. Browser login avoids the SSH timeouts you had from your PC.
+
+Step 3: open a terminal on ansible-control
+
+In EC2 → Instances, tick ansible-control.
+Click Connect (top right).
+Open the EC2 Instance Connect tab. Leave Username as ubuntu.
+Click Connect. A black terminal opens in a new browser tab, and the prompt should look like ubuntu@ip-172-31-...:~$.
+
+If it says it can't connect, tell me the message. The usual fix is that the security group's SSH rule must be open to 0.0.0.0/0, because Instance Connect comes from AWS's own addresses.
+
+Step 4: install Ansible
+
+Paste these into that terminal, one block at a time. Use right-click, or Ctrl+Shift+V, to paste.
+
+sudo apt update
+sudo apt install -y ansible
+
+This takes 2 to 3 minutes. If it asks about restarting services, press Enter to accept the defaults.
+
+Then check it worked:
+
+ansible --version
+
+You should see a version line, for example ansible [core 2.xx.x], and a Python version.
+
+If ansible isn't found by apt, run this instead:
+
+sudo apt install -y software-properties-common
+sudo add-apt-repository --yes --update ppa:ansible/ansible
+sudo apt install -y ansible
+
+If both fail on this Ubuntu version, send me the error. The fallback is to install it with pip, and I'll give you the commands.
+
+Tell me what ansible --version prints.
+
+I still need the addresses of the three instances (public and private IPs, in the form I sent earlier). You'll need them in the next step, when we make the project folder with ansible.cfg and the inventory.
+
+how much time it will take its taking too much time
+
+Normally the install takes 2 to 5 minutes on a small instance, and it can take up to about 10 if the instance is busy. If it has been longer than that, one of these is usually the cause.
+
+1. Is it actually working or stuck?
+Look at the terminal.
+
+Lines are still scrolling (Setting up ..., Unpacking ..., Get:123 ...): it's working, so wait.
+The screen has not changed for 3 to 4 minutes and there's no prompt: it's probably stuck, and you can check with step 2.
+A pink or purple screen asking about restarting services or showing a list with OK: it's waiting for you. Press Enter (or Tab then Enter to select OK).
+
+2. Check from a second terminal
+Open a second Connect tab for the same instance and run:
+
+ps aux | grep -E "apt|dpkg" | grep -v grep
+
+If it shows apt or dpkg running, it's still working.
+
+3. If it's really stuck
+In the first terminal press Ctrl+C, then run:
+
+sudo dpkg --configure -a
+sudo apt update
+sudo apt install -y ansible
+
+If it says Could not get lock, wait a minute, because Ubuntu's automatic updates may be running right after boot. That is common in the first few minutes.
+
+4. If it's just slow
+The download size is about 100 MB or more, and a t3.micro has only 1 GB of RAM, so it can be slow, especially on a newly started instance. Waiting is fine.
+
+Tell me what the terminal shows right now: scrolling lines, a pink screen, an error, or a still prompt. If it finished, run ansible --version and tell me what it prints. And please send me the public and private IPs of the three instances when you can.
+
+okk done
+
+Setting up Ansible for automated server configuration.
+
+I'm assuming ansible --version printed a version line. If it printed an error, tell me before going on.
+
+Step 5: let the control node log in to the two managed nodes
+
+Ansible connects over SSH, so the control node needs its own key, and each managed node must trust it. We'll make a key on the control node and copy only its public half to the nodes. That's safer than copying your .pem file around.
+
+5a. Create a key on the control node
+
+In the ansible-control terminal:
+
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""
+cat ~/.ssh/id_ed25519.pub
+
+The second command prints one long line starting with ssh-ed25519. Select it and copy it. This is the public key, which is safe to handle, and you don't need to send it to me.
+
+5b. Give it to node-debian
+
+In EC2 → Instances, tick node-debian and click Connect → EC2 Instance Connect → Connect. The username is ubuntu.
+In that terminal, run this with your copied line pasted between the quotes:
+echo "PASTE_THE_ssh-ed25519_LINE_HERE" >> ~/.ssh/authorized_keys
+
+5c. Give it to node-redhat
+
+Do the same for node-redhat. The username is ec2-user (check that it's filled in on the Connect tab).
+Run the same echo ... >> ~/.ssh/authorized_keys command with the same public key line.
+
+5d. Test the logins from the control node
+
+Back in the ansible-control terminal, use each node's private IP:
+
+ssh -o StrictHostKeyChecking=accept-new ubuntu@<node-debian private IP> hostname
+ssh -o StrictHostKeyChecking=accept-new ec2-user@<node-redhat private IP> hostname
+
+Each command should print the other machine's name, for example ip-172-31-x-x, without asking for a password.
+
+If it says Permission denied (publickey)
+
+The public key line was pasted wrongly. It must be one unbroken line.
+Or you used the wrong username (ubuntu for the Ubuntu node, ec2-user for Amazon Linux).
+
+If it hangs or times out
+The ansible-sg rule that allows traffic from the group itself is missing, or you used a public IP instead of the private one.
+
+I still don't have the addresses from you. Please send them now, in this form:
+
+node-debian   private 172.31.x.x   public 13.x.x.x
+node-redhat   private 172.31.x.x   public 13.x.x.x
+
+Tell me whether both test logins printed a hostname. Next we create the project folder with ansible.cfg and the inventory file.
+
+how to close console and open it again
+
+To close a terminal: just close its browser tab, or type exit and press Enter. Closing it doesn't stop the instance or delete your files, and everything you installed stays.
+
+To open it again:
+
+Go to EC2 → Instances (region Mumbai).
+Tick the instance you want, for example ansible-control.
+Click Connect, open the EC2 Instance Connect tab, check the Username, and click Connect.
+
+Usernames
+
+ubuntu for ansible-control and node-debian
+ec2-user for node-redhat
+
+Good to know
+
+You can open several terminals at once, one per instance, each in its own browser tab. That's handy for this lab: one tab on the control node, others on the nodes.
+If the terminal goes blank or says "disconnected" after a few minutes of no activity, close the tab and connect again.
+The instance must be Running. If you stopped it, start it with Instance state → Start instance and wait for 2/2 checks. Its public IP will have changed after a restart, but the private IP stays the same, so use private IPs in the inventory.
+Tabs closed in the middle of a command stop that command, so wait for the prompt before closing.
+
+Stopping the instances to save money: when you finish for the day, tick all three instances and choose Instance state → Stop instance. You can start them again tomorrow.
+
+Tell me where you are in the last steps: did the two test logins (ssh ubuntu@... and ssh ec2-user@...) print a hostname? Please also send the private IPs of the two nodes, because the next step needs them.
+
+In EC2 → Instances, tick node-debian and click Connect → EC2 Instance Connect → Connect. The username is ubuntu. when did we create node-debian
+
+We haven't created it yet, and that's my mistake, because I wrote that step as if the instances already existed. So far you've only launched what you reported as "done", and I never saw the instance list.
+
+Check what's actually there:
+
+Open EC2 → Instances (region Mumbai).
+Look at the Name column and the Instance state column.
+
+Which of these do you see?
+
+What you see	What to do
+Three instances: ansible-control, node-debian, node-redhat, all Running	You're done with launching. Continue with the key steps.
+Only ansible-control	Launch the other two now (below).
+Instances with other names or no names	Rename them: click the empty Name cell, or the pencil icon, and type the name.
+An empty list	Launch all three (below).
+
+Launching node-debian
+
+Click Launch instances.
+Name: node-debian.
+AMI: the same plain Ubuntu Server image you used for ansible-control (not SQL Server).
+Instance type: the same as before.
+Key pair: ansible-key.
+Security group: Select existing → ansible-sg.
+Click Launch instance.
+
+Launching node-redhat
+
+Launch instances, Name: node-redhat.
+AMI: click the Amazon Linux tile and choose Amazon Linux 2023 AMI.
+Same instance type, key pair ansible-key, security group ansible-sg.
+Click Launch instance.
+
+Wait until each shows Running and 2/2 checks passed. Then click each instance and read the Private IPv4 address (it looks like 172.31.x.x).
+
+Please send me a short list of what you see in the Instances page, with each name, its state and its private IP, even if some are missing. Then I'll know exactly which step to give you next.
+
+okk i checked my 3rd assigment we will do 4th after some time bye
+
+Bye! Before you go, a few things so nothing costs you money while you're away.
+
+Do these now
+
+Stop the AWS instances. Open EC2 → Instances (Mumbai), tick all of them, and choose Instance state → Stop instance. Terminate them later, once Assignment 3 is finished. Stopped instances don't bill for compute, only a little for storage.
+Stop SonarQube on your PC. Run docker stop sonarqube in Command Prompt, because it uses a lot of RAM. Start it again later with docker start sonarqube if you need it.
+Check your AWS access key. If you haven't already, delete the old key that was pasted into our chat: IAM → Users → jenkins-ec2 → Security credentials.
+
+When we continue
+
+Send me Assignment 4 the same way as before, with the full question text.
+Still open from earlier: Assignment 2 Set A Q4 (the EC2 cloud agent) and Set C (shared library and the Docker agent). Tell me if you want to finish those first.
+Public IPs change when you restart instances, so you'll need to read them again.
+
+Good luck with Assignment 4.
+
+yes i stopped instance
+
+Good, stopped instances only bill a little for storage, so you're safe for now. When you come back:
+
+Start the instances again with Instance state → Start instance. Their public IPs will have changed, but the private IPs stay the same.
+Run docker start sonarqube only if you need SonarQube again.
+
+See you when you're ready for Assignment 4.
