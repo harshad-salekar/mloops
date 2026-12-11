@@ -1,0 +1,42 @@
+Search experiments and view the metadata associated with the Experiments that are on the
+server.
+
+
+mlflow server --host 127.0.0.1 --port 5000
+
+
+http://127.0.0.1:5000
+
+
+
+import mlflow
+
+# Connect to MLflow Tracking Server
+mlflow.set_tracking_uri("http://127.0.0.1:5000")
+
+# Search all experiments
+experiments = mlflow.search_experiments()
+
+# Display experiment information
+print("Experiments on MLflow Server:")
+
+for exp in experiments:
+    print("----------------------------")
+    print("Experiment ID:", exp.experiment_id)
+    print("Experiment Name:", exp.name)
+    print("Artifact Location:", exp.artifact_location)
+    print("Lifecycle Stage:", exp.lifecycle_stage)
+    print("Creation Time:", exp.creation_time)
+    print("Last Update Time:", exp.last_update_time)
+
+
+
+
+
+
+python search_experiments.py
+
+
+
+
+
