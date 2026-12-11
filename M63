@@ -1,0 +1,25 @@
+Display default experiment name and life cycle stage.
+
+
+
+import mlflow
+
+# Connect to MLflow Tracking Server
+mlflow.set_tracking_uri("http://127.0.0.1:5000")
+
+# Get default experiment
+experiment = mlflow.get_experiment("0")
+
+# Display experiment name and lifecycle stage
+print("Default Experiment Name:", experiment.name)
+print("Lifecycle Stage:", experiment.lifecycle_stage)
+
+
+
+
+python default_experiment.py
+
+
+
+
+
