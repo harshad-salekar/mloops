@@ -1,0 +1,2276 @@
+1. Ubuntu/Debian (simplest)
+
+bash
+sudo apt update
+sudo apt install -y openjdk-17-jdk maven
+mvn -version
+
+The apt version is usually 3.6.x or 3.8.x, which is fine for vprofile.
+
+2. Amazon Linux / RHEL
+
+bash
+sudo yum install -y java-17-amazon-corretto-devel maven
+mvn -version
+
+If maven isn't in the repo, use the manual method below.
+
+3. Manual install of a specific version (e.g. 3.9.x)
+
+bash
+cd /tmp
+wget https://dlcdn.apache.org/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz
+sudo tar -xzf apache-maven-3.9.9-bin.tar.gz -C /opt
+sudo ln -s /opt/apache-maven-3.9.9 /opt/maven
+
+echo 'export M2_HOME=/opt/maven
+export PATH=$M2_HOME/bin:$PATH' | sudo tee /etc/profile.d/maven.sh
+source /etc/profile.d/maven.sh
+mvn -version
+
+Maven needs Java installed first, and the version number in the URL may have moved on, so check maven.apache.org/download.cgi for the current 3.9.x.
+
+For Jenkins, you don't have to install it by hand.
+Go to Manage Jenkins → Tools → Maven installations → Add Maven, name it MAVEN3, tick Install automatically, and pick a 3.9.x version. Jenkins downloads it on first use, and that name is what the jobs in the runbook select. If you installed Maven on the server yourself, untick Install automatically and set MAVEN_HOME to /opt/maven (or /usr/share/maven for the apt install).
+
+what about git
+
+Ubuntu/Debian
+
+bash
+sudo apt update
+sudo apt install -y git
+git --version
+
+Amazon Linux / RHEL / CentOS
+
+bash
+sudo yum install -y git
+git --version
+
+Windows
+Download the installer from git-scm.com/download/win and accept the defaults. Make sure "Git from the command line" is selected so git is on your PATH.
+
+macOS
+
+bash
+brew install git
+
+Or just run git in Terminal and accept the prompt to install Xcode Command Line Tools.
+
+Optional first-time setup
+
+bash
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+
+For Jenkins
+Git must be installed on the machine that runs the build, which is the Jenkins server (and the EC2 agent AMI in Set C). Then check Manage Jenkins → Tools → Git installations. The default entry git works if the binary is on the PATH. If Jenkins can't find it, set the full path, usually /usr/bin/git. Also confirm the Git plugin is installed under Manage Jenkins → Plugins, since it provides the Source Code Management → Git option used in every job.
+
+forget about runbook
+
+Okay, I'll set the runbook aside. The doc is still in your artifacts if you want it later, but I won't refer to it or edit it unless you ask. What would you like to work on?
+
+let's go step by step
+
+Working through a step-by-step assignment task.
+
+Sure, we'll take it one step at a time. I'll start with the first job, Set A Q1 (pull from Git, build with Maven, archive the WAR), and give you one step at a time to do and confirm before the next.
+
+Step 1: check Jenkins is running.
+Open Jenkins in your browser (usually http://localhost:8080, or your server's IP with :8080) and log in.
+
+Tell me:
+
+Did the login work, and what Jenkins version is shown at the bottom right?
+Is Jenkins on your own machine or on a server (like AWS)?
+Is it Linux or Windows?
+
+Once I know that, step 2 is installing the plugins and setting up Maven and Git under Manage Jenkins → Tools.
+
+yes jenkins on my own machine lets go for step 2
+
+Step 2: check plugins, then set up Maven, JDK and Git in Jenkins.
+
+2a. Plugins
+
+Go to Manage Jenkins → Plugins → Installed plugins.
+Search for Git plugin and Maven Integration.
+If either is missing, open Available plugins, tick them, and click Install. Tick Restart Jenkins when installation is complete if offered.
+
+If you accepted "Install suggested plugins" during setup, Git is already there, but Maven Integration usually isn't.
+
+2b. Tools
+Go to Manage Jenkins → Tools and set up each of these:
+
+JDK installations → Add JDK
+Name: JDK17
+Untick Install automatically and set JAVA_HOME to your Java 17 folder, or leave it if Jenkins already runs on Java 17.
+Git installations
+The default git entry is fine if Git is installed on your machine. Run git --version in a terminal to check.
+Maven installations → Add Maven
+Name: MAVEN3
+Tick Install automatically and choose a 3.9.x version. Jenkins will download it the first time a job uses it, so you don't need to install Maven yourself.
+Click Save.
+
+Tell me:
+
+Were both plugins already installed, or did you have to add them?
+Is your machine Linux or Windows? You skipped this last time, and it affects the shell step we'll write in the job (sh on Linux, bat on Windows).
+
+Then step 3 is creating the Freestyle job.
+
+Untick Install automatically and set JAVA_HOME to your Java 17 folder, or leave it if Jenkins already runs on Java 17. means?
+
+It's about how Jenkins finds Java for your builds. You have two options.
+
+Option 1 (Jenkins downloads Java for you)
+Leave Install automatically ticked and choose a JDK 17 version from the dropdown. Jenkins will download it itself. This can ask for an Oracle login, so many people avoid it.
+
+Option 2 (use Java already on your machine, recommended)
+
+Untick Install automatically.
+In the JAVA_HOME box, type the folder where Java 17 is installed. That's the folder that contains bin, not the bin folder itself.
+
+Finding that folder
+
+Linux:
+
+bash
+readlink -f $(which javac)
+
+This prints something like /usr/lib/jvm/java-17-openjdk-amd64/bin/javac. Your JAVA_HOME is everything before /bin/javac, so /usr/lib/jvm/java-17-openjdk-amd64.
+
+Windows (Command Prompt):
+
+where javac
+
+This prints something like C:\Program Files\Java\jdk-17\bin\javac.exe. Your JAVA_HOME is C:\Program Files\Java\jdk-17.
+
+If javac isn't found at all, you only have a JRE, or no Java. Install the JDK first (sudo apt install openjdk-17-jdk on Ubuntu).
+
+"Leave it if Jenkins already runs on Java 17" just means that if you'd rather not set this up, you can skip adding a JDK entry. The job then uses the same Java Jenkins itself runs on, which also works.
+
+Which OS are you on? Then I can tell you exactly what to type.
+
+so you are basically saying i need to copy path address and paste that address to java_home right
+
+Yes, with one catch: paste only the JDK folder, not the full path that where javac or readlink prints.
+
+For example, if the command prints:
+
+C:\Program Files\Java\jdk-17\bin\javac.exe
+
+paste only:
+
+C:\Program Files\Java\jdk-17
+
+Remove \bin\javac.exe from the end.
+
+On Linux, if it prints /usr/lib/jvm/java-17-openjdk-amd64/bin/javac, paste /usr/lib/jvm/java-17-openjdk-amd64.
+
+Jenkins will show a red error under the box if the folder is wrong, and nothing if it's fine. Click Save when you're done.
+
+Which OS are you on? And did the command print a path for you? Paste it here if you like and I'll tell you exactly what to put in the box.
+
+okk jdk part done
+
+Step 2b continued: Git and Maven. You're still on Manage Jenkins → Tools.
+
+Git installations
+
+Scroll down to Git installations. There should be one entry named Default with path git.
+Leave it as it is. It works if Git is installed on your machine.
+To check, open a terminal and run git --version. If it prints a version, you're fine. If not, install Git first (tell me your OS and I'll give the command).
+
+Maven installations
+
+Scroll to Maven installations and click Add Maven.
+Name: MAVEN3
+Leave Install automatically ticked.
+In Version, pick the latest 3.9.x from the dropdown.
+Click Save at the bottom.
+
+You don't need to install Maven yourself. Jenkins downloads it the first time a job uses it, so your machine needs internet access at that point.
+
+If you don't see Add Maven, the Maven Integration plugin isn't installed. Go back to Manage Jenkins → Plugins → Available plugins, install Maven Integration, and restart Jenkins.
+
+Tell me when Git and Maven are saved, and whether git --version worked. Then step 3 is creating the freestyle job.
+
+yes all done
+
+Step 3: create the freestyle job and connect Git.
+
+On the Jenkins dashboard, click New Item.
+Name it A1-vprofile-build.
+Select Freestyle project and click OK.
+In the General section, add a description if you like, such as "Maven build of vprofile".
+Scroll to Source Code Management and select Git.
+Repository URL: https://github.com/hkhcoder/vprofile-project.git
+Credentials: leave as - none - (the repo is public).
+Branch Specifier: change */master to */main.
+Click Save for now.
+
+If a red error appears under the Repository URL, it usually means Jenkins can't run Git or can't reach GitHub. Tell me what the message says and we'll fix it before moving on.
+
+Let me know when it's saved, and then step 4 is the Maven build step.
+
+okk done
+
+Step 4: add the Maven build step.
+
+On the job page, click Configure in the left menu.
+Scroll down to the Build Steps section (in newer Jenkins it's called Build Steps under Build).
+Click Add build step → Invoke top-level Maven targets.
+Maven Version: select MAVEN3 from the dropdown.
+Goals: type clean install
+Click Advanced under that step. In the MAVEN_OPTS or goals field, you can add -DskipTests to the goals if you want a faster build, so it becomes clean install -DskipTests. I suggest adding it for now, because vprofile's tests expect services like MySQL and Memcached that you probably don't have running, and they would make the build fail.
+Click Save.
+
+If Invoke top-level Maven targets isn't in the list, the Maven Integration plugin isn't installed. Install it from Manage Jenkins → Plugins, restart Jenkins, and come back to this step.
+
+Tell me when it's saved, and step 5 is archiving the WAR file and running the first build.
+
+done
+
+Step 5: archive the WAR and run the first build.
+
+Add the archive step
+
+Click Configure on the job.
+Scroll to Post-build Actions and click Add post-build action → Archive the artifacts.
+Files to archive: target/*.war
+Click Save.
+
+Run the build
+
+Click Build Now in the left menu.
+In Build History (bottom left), click the new build number, like #1.
+Click Console Output.
+
+The first run can take a few minutes, because Jenkins downloads Maven and then all the project's dependencies.
+
+What success looks like
+
+The last lines of the console say BUILD SUCCESS and then Finished: SUCCESS.
+On the build page you'll see vprofile-v2.war listed under Build Artifacts.
+
+If it fails, copy the last 20 or so lines of the console output and paste them here. The error is usually near the bottom, and I'll tell you what to change.
+
+done
+
+That completes Set A Q1: a Git pull, a Maven build, and the archived WAR. I'm assuming it ended in Finished: SUCCESS. If it didn't, paste the end of the console output before going on.
+
+Step 6: Set A Q2, version the WAR into a versions folder.
+
+Keep the Q1 job as it is and make a copy for this one.
+
+On the dashboard, click New Item.
+Name it A2-vprofile-versioned.
+Scroll to the bottom, find Copy from, and type A1-vprofile-build.
+Click OK. All the Git and Maven settings come across.
+In the new job's configuration, scroll to Build Steps and click Add build step. Pick Execute shell on Linux, or Execute Windows batch command on Windows.
+Paste the script for your OS. It has to sit below the Maven step.
+
+Linux:
+
+bash
+PROJECT_NAME="vprofile"
+TS=$(date +%Y%m%d%H%M%S)
+mkdir -p "$WORKSPACE/versions"
+cp target/*.war "$WORKSPACE/versions/${PROJECT_NAME}-${BUILD_ID}_${TS}.war"
+ls -l "$WORKSPACE/versions"
+
+Windows:
+
+bat
+set PROJECT_NAME=vprofile
+for /f %%i in ('powershell -command "Get-Date -Format yyyyMMddHHmmss"') do set TS=%%i
+if not exist "%WORKSPACE%\versions" mkdir "%WORKSPACE%\versions"
+copy target\*.war "%WORKSPACE%\versions\%PROJECT_NAME%-%BUILD_ID%_%TS%.war"
+dir "%WORKSPACE%\versions"
+In Post-build Actions → Archive the artifacts, change the files field to target/*.war, versions/*.war.
+Click Save, then Build Now.
+
+The console should list a file like vprofile-1_20261009182900.war.
+
+Which OS are you on? You still haven't said, and the script depends on it. Tell me whether the versioned file appeared.
+
+Paste the script for your OS. It has to sit below the Maven step. what
+
+Two things there. Let me break them down.
+
+1. "Paste the script for your OS"
+I gave you two versions of the same script. Use only the one that matches your computer:
+
+Linux or Mac: use the first one (the "Linux" block), and choose Execute shell when you add the build step.
+Windows: use the second one (the "Windows" block), and choose Execute Windows batch command.
+
+You paste the script into the big text box that appears when you add that build step.
+
+2. "It has to sit below the Maven step"
+In Build Steps, you'll now have two steps listed one under the other:
+
+Invoke top-level Maven targets (clean install), which creates the WAR file.
+Execute shell (or Windows batch command), which copies the WAR into versions.
+
+Step 2 must come after step 1, because the WAR doesn't exist until Maven has built it. When you click Add build step, the new one is added at the bottom, which is the right place. If it ends up above Maven, drag it down using the handle (four dots) on the step's top-left corner.
+
+What to do now:
+
+Open A2-vprofile-versioned → Configure.
+Add build step → Execute shell (or Windows batch).
+Paste the matching script into the box.
+Click Save.
+
+Are you on Windows or Linux? Tell me and I'll point you to exactly the one script to copy.
+
+where i am supposed to paste that script
+
+You paste it into a text box inside the job's configuration page.
+
+On the Jenkins dashboard, click your job A2-vprofile-versioned.
+Click Configure in the left menu.
+Scroll down to the Build Steps section. You'll see the Maven step you already have (Invoke top-level Maven targets).
+Under it, click the Add build step button.
+In the dropdown, choose Execute shell (Linux/Mac) or Execute Windows batch command (Windows).
+A new box appears below the Maven step, labelled Command. It's a large empty text area.
+Click inside that Command box and paste the script there.
+Scroll to the bottom and click Save.
+
+Your Build Steps section should then look like this, from top to bottom:
+
+[ Invoke top-level Maven targets ]   Goals: clean install
+[ Execute shell ]                    Command: (your pasted script)
+
+Which one did you pick, Execute shell or Windows batch? Tell me, and let me know once it's saved so we can run the build.
+
+okk script done
+
+Step 7: update the archive field and run the build.
+
+In the same Configure page, scroll to Post-build Actions → Archive the artifacts.
+Change Files to archive to:
+target/*.war, versions/*.war
+Click Save.
+Click Build Now.
+Open the new build and click Console Output.
+
+What success looks like
+
+The end of the console shows a file listing with a name like vprofile-1_20261009191500.war, followed by Finished: SUCCESS.
+The build page shows two WAR files under Build Artifacts: vprofile-v2.war and the versioned one.
+
+If it fails, paste the last 20 lines of the console output here.
+
+Tell me when it works. Then Step 8 is Set A Q3 and Q4: schedule the job every 5 minutes, then add the email notification.
+
+done
+
+Step 8: schedule the job to run every 5 minutes (Set A Q3).
+
+Open A2-vprofile-versioned → Configure.
+Scroll to Build Triggers.
+Tick Build periodically.
+In the Schedule box that appears, type:
+H/5 * * * *
+Click Save.
+
+Jenkins may show a note under the box like "Would last have run at ... would next run at ...". That means the schedule is understood. H/5 runs it every 5 minutes, with Jenkins picking the exact minute offset to spread load.
+
+Check it works
+
+Don't click Build Now. Just wait about 10 minutes.
+Open the job page and look at Build History. New builds should appear on their own, roughly 5 minutes apart.
+
+Once you've seen at least two automatic builds, untick Build periodically (or it will keep building forever and fill up your disk), or leave it until we finish the email step if you want to test with it.
+
+Tell me when you've seen the automatic builds, or if you'd rather skip the wait. Then Step 9 is Set A Q4: emailing when a build is unstable.
+
+done
+
+Setting up email notifications for unstable builds.
+
+Step 9: set up email in Jenkins (Set A Q4, part 1). Jenkins needs a mail server before any job can send mail. We'll do this globally first, then add it to the job.
+
+9a. Install the plugin
+
+Go to Manage Jenkins → Plugins → Available plugins.
+Search for Email Extension and tick it. If it shows under Installed plugins already, skip this.
+Click Install, and restart Jenkins if it asks.
+
+9b. Get a Gmail app password (Gmail won't accept your normal password)
+
+Open your Google Account → Security.
+Turn on 2-Step Verification if it isn't on.
+Search for App passwords, create one named jenkins, and copy the 16-character password.
+
+9c. Configure Jenkins
+Go to Manage Jenkins → System and scroll to Extended E-mail Notification:
+
+SMTP server: smtp.gmail.com
+Click Advanced.
+Tick Use SMTP Authentication.
+User Name: your Gmail address.
+Password: the 16-character app password.
+Tick Use SSL and set SMTP Port to 465.
+
+Then scroll up to Jenkins Location and make sure System Admin e-mail address is your Gmail address (same one as above). If it's empty or different, Gmail may reject the mail.
+
+Click Save at the bottom.
+
+Tell me when it's saved, or if you don't want to use Gmail (a different provider changes the server and port). Next is adding the "email on unstable build" step to your job.
+
+Tick Use SMTP Authentication. this option is not present only ssl tls oauth 2.0 is present
+
+Locating email authentication settings in the newer plugin version.
+
+That's a newer version of the plugin. Username and password are now a stored credential, so the "Use SMTP Authentication" checkbox is gone. Here is the updated setup.
+
+In Manage Jenkins → System → Extended E-mail Notification:
+
+SMTP server: smtp.gmail.com
+SMTP port: 465
+Click Advanced.
+Tick Use SSL. Leave Use TLS and Use OAuth 2.0 unticked.
+Next to the Credentials dropdown, click Add → Jenkins.
+In the popup:
+Kind: Username with password
+Username: your Gmail address
+Password: the 16-character app password (not your normal Gmail password)
+ID: gmail-smtp
+Click Add.
+Back on the page, choose gmail-smtp in the Credentials dropdown.
+Scroll up to Jenkins Location and set System Admin e-mail address to your Gmail address.
+Click Save.
+
+Alternative (port 587): if 465 doesn't work, use port 587, tick Use TLS and untick Use SSL.
+
+Test it
+
+Go back to Manage Jenkins → System.
+At the bottom of the Extended E-mail Notification section, tick Test configuration by sending test e-mail.
+Enter your email address and click Test configuration. You should see "Email was successfully sent".
+
+Tell me what the test says. If it shows an error, paste it here. Once it works, we'll add the email step to your job.
+
+Next to the Credentials dropdown, click Add → Jenkins. not present
+
+The Add button sometimes doesn't show in this section. You can create the credential from the main Credentials page instead.
+
+Create the credential
+
+Go to Manage Jenkins → Credentials.
+Under Stores scoped to Jenkins, click System.
+Click Global credentials (unrestricted).
+Click Add Credentials (top right).
+Fill in:
+Kind: Username with password
+Scope: Global
+Username: your Gmail address
+Password: the 16-character app password
+ID: gmail-smtp
+Click Create.
+
+Use it in the email settings
+
+Go back to Manage Jenkins → System and refresh the page (F5) so the new credential loads.
+In Extended E-mail Notification → Advanced, open the Credentials dropdown and choose gmail-smtp.
+Make sure these are still set:
+SMTP server smtp.gmail.com, port 465
+Use SSL ticked
+Click Save.
+
+If there's no Credentials dropdown at all
+Scroll through the Extended E-mail Notification section and tell me every field you see (for example SMTP server, port, Use SSL, Use TLS, Use OAuth 2.0, and so on). The layout differs between plugin versions, and I'll tell you exactly where the Gmail login goes.
+
+Tell me whether gmail-smtp appears in the dropdown after refreshing.
+
+only this option is present
+
+That's the right screen. This version of Jenkins shows the credential type first, and the form comes after.
+
+Click Username with password (the first option) so it's highlighted.
+Click Next.
+Fill in the form:
+Scope: Global
+Username: your Gmail address
+Password: the 16-character app password (not your normal Gmail password)
+ID: gmail-smtp
+Click Create.
+
+Then go back to Manage Jenkins → System, refresh the page (F5), and open Extended E-mail Notification → Advanced. Choose gmail-smtp in the Credentials dropdown, check that Use SSL is ticked and the port is 465, and click Save.
+
+Finally, test it by ticking Test configuration by sending test e-mail at the bottom of that section, entering your email address, and clicking Test configuration.
+
+Tell me what the test says. If it shows an error, paste it here.
+
+Failed to send out e-mail
+
+"Failed to send out e-mail" is a general message. The line underneath it (a red stack trace) says the real reason, so scroll down to it. Meanwhile, these are the usual causes, most likely first.
+
+1. The app password is wrong or typed with spaces
+Google shows it as four groups of four letters. Type it with no spaces, and re-create the credential if you're unsure. Use the app password, never your normal Gmail password.
+
+2. 2-Step Verification is off
+App passwords only work when 2-Step Verification is on in your Google account.
+
+3. Wrong SSL/TLS combination
+Try one of these and test again after each:
+
+Port 465 with Use SSL ticked, Use TLS unticked.
+Port 587 with Use TLS ticked, Use SSL unticked.
+
+4. System Admin e-mail address doesn't match
+In Manage Jenkins → System → Jenkins Location, set System Admin e-mail address to your Gmail address. Gmail can reject mail sent from a different address.
+
+5. The credential isn't selected
+Check that gmail-smtp is chosen in the Credentials dropdown under Extended E-mail Notification → Advanced, then click Save before testing.
+
+6. Network blocks it
+A college or office network may block ports 465 and 587. Try a mobile hotspot.
+
+Please paste the first few lines of the red error text, such as AuthenticationFailedException, Connection timed out or Could not connect to SMTP host, and tell me whether you used port 465 or 587. With that I can tell you which of these it is.
+
+yes i guess reason 1 is the cause
+
+Then fix the password in the credential. A saved password can't be viewed, but you can replace it.
+
+Go to Manage Jenkins → Credentials, then open System → Global credentials (unrestricted).
+Find gmail-smtp and click it (or its gear/settings icon).
+Click Update.
+Next to Password, click Change Password.
+Paste the app password with no spaces. If Google showed abcd efgh ijkl mnop, enter abcdefghijklmnop.
+Click Save.
+
+If you no longer have the app password, create a new one. In your Google Account, open Security → App passwords (it's only listed if 2-Step Verification is on), make a new one called jenkins, and copy it.
+
+Then test again:
+
+Go to Manage Jenkins → System.
+Under Extended E-mail Notification → Advanced, check that gmail-smtp is selected, the port is 465, and Use SSL is ticked.
+Click Save.
+Tick Test configuration by sending test e-mail, enter your email address, and click Test configuration.
+
+Tell me whether it says "Email was successfully sent". If it fails again, paste the first line of the red error text.
+
+Pasted text.txt
+Diagnosing a connection failure in an email notification setup.
+
+The password wasn't the problem, and I was wrong to guess that. The error says Jenkins tried to connect to localhost, port 25, which means the mail server field it used was empty.
+
+The test button you pressed belongs to the E-mail Notification section at the very bottom. That is a separate section from Extended E-mail Notification, and in your page its SMTP server is blank. It also has the "Use SMTP Authentication" checkbox that was missing earlier.
+
+Fix it
+
+Scroll to the E-mail Notification section (below Extended E-mail Notification).
+SMTP server: smtp.gmail.com
+Default user e-mail suffix: @gmail.com (you already have this).
+Click Advanced in that section and set:
+Tick Use SMTP Authentication
+User Name: your full Gmail address
+Password: the app password, with no spaces
+Tick Use SSL
+SMTP Port: 465
+Scroll up to Jenkins Location and set System Admin e-mail address to your Gmail address. It still says nobody@nowhere, and Gmail will reject mail from that sender.
+Still in the E-mail Notification section, tick Test configuration by sending test e-mail, enter your address, and click Test configuration.
+
+I'd click Apply before testing so the settings are saved.
+
+If it works you'll see "Email was successfully sent". If not, paste the first lines of the new error. The line starting Caused: or MailConnectException is the useful one. If it still fails, try port 587 with Use TLS ticked and Use SSL unticked.
+
+done
+
+I'm assuming the test said "Email was successfully sent" and the test mail reached your inbox. If it didn't, tell me before going on.
+
+Step 10: email on unstable builds (Set A Q4).
+
+Open A2-vprofile-versioned → Configure.
+Scroll to Post-build Actions and click Add post-build action → Editable Email Notification.
+Project Recipient List: your email address. Separate several addresses with commas.
+Default Subject: [Jenkins] $PROJECT_NAME - Build #$BUILD_NUMBER - $BUILD_STATUS
+Default Content:
+Status: $BUILD_STATUS
+Console: ${BUILD_URL}console
+Click Advanced Settings.
+Under Triggers, click Add Trigger and choose Unstable (Test Failures).
+Make sure Send To on that trigger includes Recipient List.
+Click Save.
+
+Test it by forcing an unstable build. A passing build won't send anything, so make one unstable on purpose:
+
+In Configure, edit the Maven step's goals to clean install -Dmaven.test.failure.ignore=true (remove any -DskipTests).
+Add a post-build action Publish JUnit test result report with **/target/surefire-reports/*.xml.
+Save and click Build Now.
+
+If vprofile's tests fail because MySQL and Memcached aren't running, Jenkins marks the build yellow (UNSTABLE) and the email goes out. If all the tests pass, the build stays green and no email is sent. In that case, tell me and I'll give you a quick way to force an unstable result.
+
+Tell me whether the email arrived.
+
+email not arrived
+
+Diagnosing why build notifications aren't triggering as expected.
+
+Two things could be wrong, and the build colour tells us which. Check these in order.
+
+1. Was the build actually yellow (UNSTABLE)?
+Open the build and look at the colour of its icon in Build History.
+
+Green: the build wasn't unstable, so no email is expected. Go to the forced test below.
+Red: the build failed, which doesn't trigger the Unstable email. Either fix the failure or add a Failure - Any trigger as well.
+Yellow: the trigger fired and the email system is the problem, so go to check 2.
+
+2. Does the Extended E-mail setup have a login?
+The test you ran earlier used the basic E-mail Notification section. The job's Editable Email step uses the Extended E-mail Notification section, which has its own settings.
+
+Go to Manage Jenkins → System → Extended E-mail Notification.
+Check SMTP server smtp.gmail.com, port 465, and click Advanced.
+Tick Use SSL and select the gmail-smtp credential in the Credentials dropdown.
+Also tick Enable Debug Mode at the bottom of that section.
+Click Save.
+
+Force an unstable build to test (Windows)
+
+Open A2-vprofile-versioned → Configure.
+Add a build step: Execute Windows batch command, below the Maven step.
+Command: exit /b 1
+Click Advanced on that step and set Exit code to set build unstable to 1.
+Save and click Build Now.
+
+The build should turn yellow and trigger the email. Remove this step after the test.
+
+Also check
+
+Look in your Gmail Spam folder.
+Open the build's Console Output and scroll to the end. Look for lines mentioning "Sending email" or an error such as AuthenticationFailedException.
+
+Tell me the build colour and paste the last 10 lines of the console output.
+
+Pasted text.txt
+Diagnosing a failed build notification caused by missing recipients.
+
+Good news: the build itself worked. The log shows the key line:
+
+Email was triggered for: Unstable (Test Failures)
+...
+An attempt to send an e-mail to empty list of recipients, ignored.
+
+The unstable build correctly triggered the email, and the SMTP settings are fine. Jenkins just had nobody to send it to, because the recipient list was empty.
+
+Fix
+
+Open A2-vprofile-versioned → Configure.
+Scroll to Post-build Actions → Editable Email Notification.
+In Project Recipient List, type your email address (for example salekarharshad33@gmail.com).
+Click Advanced Settings, open the Unstable (Test Failures) trigger, and make sure Recipient List is ticked under Send To.
+Click Save, then Build Now.
+
+The console should now say "Sending email" with no "empty list" line, and the mail should arrive within a minute (check Spam too).
+
+Two things in your log that are not problems
+
+The long Error while instrumenting ... Unsupported class file major version 61 messages come from the old JaCoCo 0.8.4 plugin in the project not supporting Java 17. The tests still ran (Tests run: 9, Failures: 0) and the build still passed, so you can ignore them for Set A. Set B is different, because it uses JaCoCo reports, and I'll show you how to handle that when we reach it.
+Your versioned files are all 142 bytes, which is unusually small for a WAR. If you want to check, open target\vprofile-v2.war in File Explorer. It may just be how this repo packages it, so it won't block the assignment.
+
+After the email arrives, clean up: remove the exit /b 1 test step so builds go back to normal. Also untick Build periodically, or the job keeps building every 5 minutes.
+
+Tell me whether the email arrived. Then Set A Q5 (Docker build and push) is next, and it needs Docker Desktop on your Windows machine. Is Docker installed?
+
+Click Advanced Settings, open the Unstable (Test Failures) trigger, and make sure Recipient List is ticked under Send To. tell me this carefully
+
+Exploring the email notification's advanced settings options.
+
+Here is that step in detail. This part of the screen is easy to miss because everything is collapsed.
+
+Part 1: Find the Email section
+
+Open the job A2-vprofile-versioned and click Configure in the left menu.
+Scroll to the very bottom, to Post-build Actions.
+Find the box titled Editable Email Notification.
+
+Part 2: Fill in the recipient
+4. In that box, find Project Recipient List and type your email address in it.
+
+Part 3: Open Advanced Settings
+5. Under the Default Content box, click the Advanced Settings... button. It looks like a small button, not a big one.
+6. More fields appear. Scroll down inside the box until you see a section called Triggers.
+
+Part 4: Check the trigger
+7. Under Triggers, you should see a small box titled Unstable (Test Failures). If there is no such box, click the Add Trigger dropdown below it and choose Unstable (Test Failures). If you see a different trigger already there, such as Failure - Any, leave it and add this one.
+8. Inside the Unstable (Test Failures) box, look for a button named Advanced (or Advanced...) and click it. This reveals the hidden options.
+9. You'll now see a Send To list with checkboxes or a list of choices, such as:
+
+Recipient List
+Developers
+Requester
+Culprits
+Make sure Recipient List is ticked. Untick the others, since you only want the address you typed in step 4.
+
+Part 5: Save and test
+11. Scroll to the bottom and click Save.
+12. Click Build Now.
+13. Open the build's Console Output and look near the end. You should now see "Sending email for trigger: Unstable (Test Failures)" and no line saying "empty list of recipients".
+
+If Send To only shows a dropdown or a list you can't tick
+Some versions show it as an Add dropdown. Click Add and choose Recipient List from it.
+
+If any screen looks different from what I described, tell me exactly which buttons and fields you see in that box, or send a screenshot, and I'll adjust the steps.
+
+this the view
+
+Fixing the send-to configuration for notifications.
+
+That's the right screen. The problem is visible in it: Send To contains only Developers, and there's no Recipient List entry. Developers means whoever committed code, and in your build nobody did, so the list ended up empty.
+
+Fix it in this box
+
+Click the + Add button under Send To.
+Choose Recipient List from the dropdown that appears.
+You should now see two rows: Developers and Recipient List.
+Click the red X on the Developers row to remove it. This is optional, but it keeps the mail going only to the address you set.
+
+Leave the Recipient List field in this Advanced section empty. The empty Recipient List text box in your screenshot is for extra addresses on this one trigger. It's fine to leave blank.
+
+Now check the main recipient field
+The address itself goes in a different place, higher up in the same Editable Email Notification box, not in this trigger section.
+
+Scroll up in the Editable Email Notification box, above the Advanced Settings area.
+Find Project Recipient List (a text box near the top).
+Make sure it contains your email, for example salekarharshad33@gmail.com. If it's empty or says $DEFAULT_RECIPIENTS, replace it with your address.
+
+Save and test
+
+Scroll to the bottom and click Save.
+Click Build Now.
+In the console output, the end should say "Sending email for trigger: Unstable (Test Failures)" and not "empty list of recipients".
+
+Tell me what the end of the console output says, and whether the email arrived.
+
+------=_Part_16_1582749846.1791564009254
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+Status: Still Unstable
+Console: http://localhost:8080/job/A2-vprofile-versioned/4/console
+------=_Part_16_1582749846.1791564009254--
+.
+250 2.0.0 OK  1791564013 af79cd13be357-93eb986bd56sm227788185a.21 - gsmtp
+DEBUG SMTP: message successfully delivered to mail server
+QUIT
+221 2.0.0 closing connection af79cd13be357-93eb986bd56sm227788185a.21 - gsmtp
+Finished: UNSTABLE
+
+That's a success. 250 2.0.0 OK and message successfully delivered to mail server mean Gmail accepted the email, so Set A Q4 is done. Check your inbox (and Spam). The subject should start with [Jenkins], and the body says Status: Still Unstable because the previous build was also unstable.
+
+Clean up before moving on
+
+Open A2-vprofile-versioned → Configure.
+Under Build Steps, delete the Execute Windows batch command that contains exit /b 1. Be careful here: your versioning script from Step 6 is in a different batch step, so keep that one. If both are in one box, delete only the line exit /b 1.
+Under Build Triggers, untick Build periodically so it stops building every 5 minutes.
+Click Save.
+
+Run Build Now once to confirm it's green again.
+
+Set A so far
+
+Q1: Git → Maven → archive WAR (done)
+Q2: versioned WAR in versions (done)
+Q3: runs every 5 minutes (done)
+Q4: email on unstable build (done)
+Q5: Docker build, run and push (next)
+
+Step 10: before Q5, check Docker.
+Q5 builds a Docker image, so Docker must be installed on your Windows machine.
+
+Open Command Prompt and run docker --version.
+Then run docker ps.
+
+Tell me what each command prints. If docker isn't recognised, I'll walk you through installing Docker Desktop. You'll also need a free account at hub.docker.com for the push step. Do you have one?
+
+'docker' is not recognized as an internal or external command,
+operable program or batch file.
+
+That means Docker isn't installed, so we'll install Docker Desktop first.
+
+Step 10a: check your PC can run it
+
+Press Win + R, type winver, and press Enter. You need Windows 10 (version 22H2 or newer) or Windows 11.
+Open Task Manager → Performance → CPU and check that Virtualization says Enabled. If it says Disabled, it has to be turned on in your BIOS, and I can guide you through that.
+You'll need about 4 GB of RAM free for it to run comfortably.
+
+Step 10b: install Docker Desktop
+
+Go to docker.com/products/docker-desktop and download Docker Desktop for Windows.
+Run the installer and keep Use WSL 2 instead of Hyper-V ticked.
+Click Install, then Restart when it asks.
+After the restart, start Docker Desktop from the Start menu and accept the terms. Wait until the bottom-left corner shows a green Engine running.
+
+Step 10c: verify
+Open a new Command Prompt (a window opened before the install won't see it) and run:
+
+docker --version
+docker ps
+
+docker ps should print an empty table with column headers, not an error.
+
+Step 10d: let Jenkins use Docker (important on Windows)
+Jenkins runs as a Windows service, and it may not see Docker straight away.
+
+Press Win + R, type services.msc, and press Enter.
+Find Jenkins, right-click it, and choose Restart.
+
+Also create a Docker Hub account
+Sign up for free at hub.docker.com and note your username. We'll create an access token for it later.
+
+Tell me what docker --version prints after the install, or any error you hit on the way. If the installer asks about WSL, or says virtualization is off, tell me and I'll help.
+
+amd64 or arm64
+
+Most likely amd64, which is also called x64 and is what almost all Windows PCs use. You can check in a few seconds:
+
+Press Win + R, type msinfo32, and press Enter.
+Find the line System Type.
+If it says x64-based PC, download AMD64. This covers Intel and AMD processors.
+If it says ARM64-based PC, download ARM64. This is rare and only on machines like Surface Pro X or Snapdragon laptops.
+
+Or use Command Prompt:
+
+echo %PROCESSOR_ARCHITECTURE%
+
+AMD64 means pick amd64, and ARM64 means pick arm64.
+
+If you're still unsure, pick amd64. Tell me what System Type says if you want me to confirm it.
+
+pre-user installation or all-user
+
+Setting up Docker Desktop installation for Jenkins.
+
+Choose all-users (a system-wide install).
+
+Why: your Jenkins runs as a Windows service under the system account. Your build log showed C:\Windows\system32\config\systemprofile, which is that account's folder. A per-user install puts Docker inside your own user profile, and the Jenkins service can't see it. An all-users install goes in C:\Program Files\Docker and is on the system PATH, so Jenkins finds it.
+
+What to expect
+
+It asks for administrator approval. Click Yes on the prompt.
+Keep Use WSL 2 instead of Hyper-V ticked.
+Restart the PC when it asks.
+
+After the restart
+
+Start Docker Desktop and wait for the green Engine running status.
+Open a new Command Prompt and run docker --version.
+Open services.msc, right-click Jenkins, and choose Restart, so Jenkins picks up the new PATH.
+
+Tell me what docker --version prints.
+
+Docker version 29.8.2, build 7fc2dff
+
+Setting up Docker and Jenkins for a containerized deployment.
+
+Docker is installed. Now check that its engine is running and that Jenkins can use it.
+
+Step 11: verify Docker, then restart Jenkins
+
+Make sure Docker Desktop is open and the bottom-left corner shows the green Engine running status.
+In a Command Prompt, run:
+docker ps
+
+It should print a table with headers like CONTAINER ID  IMAGE ... and no rows. An error mentioning "daemon" or "pipe" means the engine isn't running yet. Wait a minute and try again.
+3. Run this once to confirm it can pull and run images:
+
+docker run hello-world
+
+It should print "Hello from Docker!".
+4. Restart Jenkins so it sees Docker:
+
+Press Win + R, type services.msc, and press Enter.
+Right-click Jenkins and choose Restart.
+Wait about a minute, then reopen http://localhost:8080.
+
+One Windows catch: the Jenkins service runs as the system account, which sometimes can't reach Docker Desktop's engine. If your Docker build fails later with a "pipe" or "permission denied" error, we'll switch the Jenkins service to run under your own Windows user. We'll only do that if it happens.
+
+Tell me what docker ps and docker run hello-world print.
+
+Unable to find image 'hello-world:latest' locally
+latest: Pulling from library/hello-world
+4f55086f7dd0: Pull complete
+d5e71e642bf5: Download complete
+Digest: sha256:5e23090353324d887c48ad5e5c56d294eab81588df9605b07d1afe895f9cc8f8
+Status: Downloaded newer image for hello-world:latest
+
+Hello from Docker!
+This message shows that your installation appears to be working correctly.
+
+To generate this message, Docker took the following steps:
+ 1. The Docker client contacted the Docker daemon.
+ 2. The Docker daemon pulled the "hello-world" image from the Docker Hub.
+    (amd64)
+ 3. The Docker daemon created a new container from that image which runs the
+    executable that produces the output you are currently reading.
+ 4. The Docker daemon streamed that output to the Docker client, which sent it
+    to your terminal.
+
+To try something more ambitious, you can run an Ubuntu container with:
+ $ docker run -it ubuntu bash
+
+Share images, automate workflows, and more with a free Docker ID:
+ https://hub.docker.com/
+
+For more examples and ideas, visit:
+ https://docs.docker.com/get-started/
+
+Setting up Docker Hub credentials and Jenkins integration steps.
+
+Docker works. You can also see (amd64) in the output, so amd64 was the right download.
+
+Step 12: Docker Hub token and Jenkins credential (Set A Q5)
+
+12a. Create a Docker Hub access token
+
+Sign in at hub.docker.com.
+Click your profile picture (top right) → Account settings → Personal access tokens.
+Click Generate new token.
+Description: jenkins. Access permissions: Read & Write.
+Click Generate, then copy the token now. It is shown only once.
+
+12b. Save it in Jenkins
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click Add Credentials, choose Username with password, and click Next.
+Fill in:
+Scope: Global
+Username: your Docker Hub username
+Password: the token you just copied (no spaces)
+ID: dockerhub-creds
+Click Create.
+
+12c. Restart Jenkins if you haven't since installing Docker
+Press Win + R, run services.msc, right-click Jenkins, and choose Restart.
+
+Tell me:
+
+Is the dockerhub-creds credential saved?
+Do you already have your own GitHub repository with a Dockerfile? Q5 asks you to use your own repo. If you don't have one, say so and I'll give you a tiny sample (a Dockerfile plus an index.html) that you can create on GitHub in two minutes.
+Explaining Docker Desktop's sign-in screen and available options.
+
+That's Docker Desktop's sign-in screen. You don't need it to run Docker locally, but you need a Docker Hub account for the push step, so it's worth doing now.
+
+If you don't have a Docker account yet
+
+Click the Personal tab at the top. That's the right choice for a student assignment.
+Click Create an account. This opens a sign-up page in your browser.
+Sign up with your email, or with Google or GitHub.
+Choose your username carefully, because it becomes your Docker ID. Use lowercase letters and numbers only (for example harshad123), since image names must be lowercase. Write it down, because we'll need it in the job.
+Verify your email if Docker asks.
+Go back to Docker Desktop and sign in with the same account.
+
+If you already have an account
+Click Personal, then Continue with your email, or use the Google or GitHub button.
+
+If you want to skip for now
+Click Skip. Docker still works locally. You'll still need the account later, and the token comes from the website, not from this screen.
+
+After you're signed up, continue with the token:
+
+Go to hub.docker.com and sign in.
+Click your profile picture → Account settings → Personal access tokens → Generate new token.
+Name it jenkins, choose Read & Write, and click Generate.
+Copy the token right away, because it's shown only once.
+
+Tell me your Docker Hub username once the account exists (it isn't secret) and whether the token is created. Then we'll save it in Jenkins.
+
+okk token done
+
+Step 13: save the token in Jenkins.
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Click Add Credentials.
+Choose Username with password and click Next.
+Fill in:
+Scope: Global
+Username: your Docker Hub username (lowercase)
+Password: paste the token, with no spaces
+ID: dockerhub-creds
+Click Create.
+
+Then restart Jenkins so it picks up Docker, if you haven't since installing it. Press Win + R, run services.msc, right-click Jenkins, and choose Restart. After that, make sure Docker Desktop is running before any Docker build.
+
+I still need two answers from you:
+
+What is your Docker Hub username? I'll put it into the job script.
+Do you have your own GitHub repository with a Dockerfile? Q5 asks for your own repo. If you don't, say so and I'll give you a tiny sample (a Dockerfile plus an index.html) to create on GitHub in two minutes.
+
+docker hub username=harshadsalekar
+
+Thanks, harshadsalekar is the username. You didn't say whether you have your own repo with a Dockerfile, so I'll assume you don't. Skip this step if you already have one.
+
+Step 14: create a small GitHub repo for Q5.
+
+Sign in at github.com and click New (or + → New repository).
+Repository name: docker-demo
+Choose Public, so Jenkins can pull it without a login.
+Tick Add a README file, then click Create repository.
+
+Add the first file (index.html):
+
+In the repo, click Add file → Create new file.
+Name it index.html.
+Paste this:
+html
+<h1>Hello from Jenkins and Docker - Harshad</h1>
+Click Commit changes, then Commit changes again in the popup.
+
+Add the second file (Dockerfile):
+
+Click Add file → Create new file.
+Name it exactly Dockerfile, with a capital D and no extension.
+Paste this:
+dockerfile
+FROM nginx:alpine
+COPY index.html /usr/share/nginx/html/index.html
+EXPOSE 80
+Click Commit changes.
+
+Check that the repo's main page now lists Dockerfile, index.html and README.md, and that the branch name shown (top left) is main. If it says master, tell me.
+
+Then send me the repo URL, for example https://github.com/yourname/docker-demo. I'll put it into the job together with your Docker Hub username.
+
+it says main but where i can find url
+
+There are two easy ways to get it.
+
+Option 1: from the browser address bar
+When you're on the repo's main page, the address at the top of the browser is the URL, something like:
+
+https://github.com/harshadsalekar/docker-demo
+
+(Your GitHub username may differ from your Docker Hub one.) Click the address bar, copy it, and paste it here. Use the page that shows your file list, not a page for one file.
+
+Option 2: the green Code button
+
+On the repo page, click the green Code button (above the file list, on the right).
+Under the HTTPS tab, copy the link. It looks like:
+https://github.com/harshadsalekar/docker-demo.git
+
+That one ends in .git, which Jenkins accepts too.
+
+Either form works. Paste it here when you have it, and I'll give you the exact job settings.
+
+https://github.com/harshad-salekar/docker-demo/tree/main
+
+Setting up a CI/CD pipeline job for a Docker demo project.
+
+The URL you copied is the branch page (/tree/main). Jenkins needs the plain repo address:
+
+https://github.com/harshad-salekar/docker-demo.git
+
+Step 15: create the Docker job (Set A Q5)
+
+15a. Create the job
+
+On the dashboard, click New Item.
+Name it A5-docker-build-push, choose Freestyle project, and click OK.
+
+15b. Git
+
+Under Source Code Management, select Git.
+Repository URL: https://github.com/harshad-salekar/docker-demo.git
+Credentials: - none -
+Branch Specifier: */main
+
+15c. Docker Hub login
+
+Under Build Environment, tick Use secret text(s) or file(s).
+Click Add → Username and password (separated).
+Username Variable: DH_USER
+Password Variable: DH_PASS
+Under Credentials, choose dockerhub-creds.
+
+15d. Build step
+
+Under Build Steps, click Add build step → Execute Windows batch command.
+Paste this:
+bat
+set IMAGE=harshadsalekar/docker-demo
+
+docker build -t %IMAGE%:latest -t %IMAGE%:%BUILD_NUMBER% .
+if errorlevel 1 exit /b 1
+
+docker rm -f docker-demo-test 2>nul
+docker run -d --name docker-demo-test -p 8081:80 %IMAGE%:latest
+if errorlevel 1 exit /b 1
+
+ping -n 6 127.0.0.1 >nul
+curl -fsS http://localhost:8081
+if errorlevel 1 exit /b 1
+
+echo %DH_PASS%| docker login -u %DH_USER% --password-stdin
+if errorlevel 1 exit /b 1
+
+docker push %IMAGE%:latest
+if errorlevel 1 exit /b 1
+docker push %IMAGE%:%BUILD_NUMBER%
+if errorlevel 1 exit /b 1
+
+docker logout
+
+Type %DH_PASS%| with the | directly after it and no space, because a space becomes part of the password.
+
+Click Save, then Build Now.
+
+What success looks like
+
+The console shows the build, then Hello from Jenkins and Docker - Harshad from the curl test, then Pushed lines for both tags, and ends with Finished: SUCCESS.
+At hub.docker.com → Repositories, docker-demo shows the tags latest and the build number.
+docker ps on your PC lists the running docker-demo-test container, and http://localhost:8081 shows the page.
+
+Make sure Docker Desktop is running first. If the build fails with an error about a pipe or the Docker daemon, copy the console error here. That is the Jenkins service not reaching Docker, and the fix is to run the service under your own Windows user.
+
+Under Credentials, choose dockerhub-creds.
+
+After you click Add → Username and password (separated), the fields appear in this order:
+
+Username Variable: type DH_USER
+Password Variable: type DH_PASS
+Credentials: a dropdown below those two, which is where you pick dockerhub-creds
+
+If you can't see a Credentials dropdown
+
+Click Specific credentials (a radio button above the dropdown). The list only shows once that's selected.
+Then open the dropdown and pick dockerhub-creds.
+
+If dockerhub-creds is not in the list
+The credential hasn't been saved, or it was saved with a different ID. Check:
+
+Go to Manage Jenkins → Credentials → System → Global credentials (unrestricted).
+Look for a row with the ID dockerhub-creds.
+If it's missing, click Add Credentials, choose Username with password, and click Next. Set Scope to Global, Username to harshadsalekar, Password to your Docker Hub token, and ID to dockerhub-creds, then click Create.
+Go back to the job's Configure page and refresh it (F5). The credential should now appear in the dropdown.
+
+If it appears under a different name or ID, you can pick that one instead. The ID only matters to you, and the job uses the variables DH_USER and DH_PASS, not the ID.
+
+Tell me which of these you see: the dropdown with dockerhub-creds, or no dropdown, or an empty list. A screenshot of that section works too.
+
+okk got it
+
+Then continue with the build step and run it.
+
+Add the build step
+
+Scroll to Build Steps and click Add build step → Execute Windows batch command.
+Paste the script from Step 15d into the Command box. It starts with set IMAGE=harshadsalekar/docker-demo.
+Check that the line echo %DH_PASS%| docker login ... has no space between %DH_PASS% and |.
+Click Save.
+
+Run it
+
+Make sure Docker Desktop is open and shows Engine running.
+Click Build Now.
+Open the build and click Console Output.
+
+What success looks like
+
+A line Hello from Jenkins and Docker - Harshad appears (the curl test).
+Two push sections appear and end with digest: sha256:... lines.
+The last line says Finished: SUCCESS.
+
+Then check hub.docker.com → your docker-demo repository. It should show the tags latest and 1.
+
+If it fails, paste the last 20 lines of the console output here.
+
+1: digest: sha256:6bce1bfb6662890c5f5cc84b34c043fdeb9ea6f2acc3b9c5e505ebb2c0e29737 size: 856
+
+C:\ProgramData\Jenkins\.jenkins\workspace\A5-docker-build-push>if errorlevel 1 exit /b 1 
+
+C:\ProgramData\Jenkins\.jenkins\workspace\A5-docker-build-push>docker logout 
+Removing login credentials for https://index.docker.io/v1/
+
+C:\ProgramData\Jenkins\.jenkins\workspace\A5-docker-build-push>exit 0 
+Finished: SUCCESS
+Resolving build tooling compatibility while progressing through test sets.
+
+Set A Q5 is done. The last lines show the push finished, Finished: SUCCESS is there, and docker logout ran cleanly. Confirm it on hub.docker.com: the docker-demo repo should list the tags latest and 1. Docker Hub tags show up under the repo's Tags tab.
+
+That finishes Set A (Q1 to Q5). Two reminders: stop the test container with docker rm -f docker-demo-test if you don't want it running, and make sure Build periodically is unticked on A2-vprofile-versioned.
+
+Set B Q1 starts here: Maven build with JaCoCo, a coverage gate and a release-named WAR. We'll build it in pieces, starting with the job, parameters, Git and Maven.
+
+Step 16: create the job
+
+Click New Item, name it B1-vprofile-coverage, choose Freestyle project, and click OK.
+Tick This project is parameterized.
+Click Add Parameter → String Parameter:
+Name: RELEASE_VERSION
+Default Value: 1.0.0
+Under Source Code Management, select Git:
+Repository URL: https://github.com/hkhcoder/vprofile-project.git
+Branch Specifier: */atom
+Under Build Steps, click Add build step → Invoke top-level Maven targets:
+Maven Version: MAVEN3
+Goals: clean package jacoco:report -Dmaven.test.failure.ignore=true
+Click Save.
+
+Then click Build with Parameters, leave the default version, and click Build.
+
+What to check
+
+The console ends with BUILD SUCCESS.
+Near the end of the Maven output you should see a line like Analyzed bundle ... with N classes from jacoco:report.
+The Unsupported class file major version 61 messages from JaCoCo may appear again. They come from the old JaCoCo version and Java 17, and you can ignore them.
+
+Tell me whether it succeeded, and paste the lines mentioning jacoco if anything looks off. The next step is the 70% coverage check.
+
+where is parameter
+
+It's in the General section at the top of the job's configuration page.
+
+Open the job B1-vprofile-coverage and click Configure in the left menu. If you're still on the "New Item" screen, you're already in it.
+At the top, under General, you'll see a few checkboxes: Discard old builds, GitHub project, This project is parameterized, and so on. If you don't see them, click Advanced or scroll slightly.
+Tick This project is parameterized. Doing so reveals a button.
+Click Add Parameter and choose String Parameter from the list.
+Fill in:
+Name: RELEASE_VERSION
+Default Value: 1.0.0
+Scroll down and click Save.
+
+How to confirm it worked
+On the job page, the left menu should say Build with Parameters instead of Build Now. Click it and you'll see a RELEASE_VERSION box with 1.0.0 in it.
+
+If you can't find the checkbox, tell me which sections you see at the top of the page and I'll point to the right one.
+
+done
+
+Confirming the Git and Maven setup before proceeding.
+
+Next, make sure the rest of the job is set and run it once.
+
+Check these settings (Configure)
+
+Source Code Management → Git:
+Repository URL: https://github.com/hkhcoder/vprofile-project.git
+Branch Specifier: */atom
+Build Steps → Invoke top-level Maven targets:
+Maven Version: MAVEN3
+Goals: clean package jacoco:report -Dmaven.test.failure.ignore=true
+Click Save.
+
+Run it
+
+Click Build with Parameters.
+Leave RELEASE_VERSION as 1.0.0 and click Build.
+Open the build and click Console Output.
+
+What to look for
+
+The console ends with BUILD SUCCESS and then Finished: SUCCESS.
+Near the end of the Maven output, a line mentions jacoco (for example Analyzed bundle ... with N classes).
+The long Unsupported class file major version 61 messages may appear again. You can ignore them.
+
+If the build fails, paste the last 20 lines of the console. If it succeeds, tell me, and the next step is the 70% coverage gate that marks the build unstable.
+
+done
+
+Step 17: the 70% coverage gate. It has three parts: a checkbox parameter, the Conditional BuildStep plugin, and the script.
+
+17a. Add a Boolean parameter
+
+Open B1-vprofile-coverage → Configure.
+In General, under This project is parameterized, click Add Parameter → Boolean Parameter.
+Name: RUN_COVERAGE_CHECK
+Tick Set by Default.
+
+17b. Check the plugin
+
+In another tab, open Manage Jenkins → Plugins → Installed plugins and search for Conditional BuildStep.
+If it's missing, go to Available plugins, install Conditional BuildStep (it pulls in Run Condition), and restart Jenkins.
+
+17c. Add the conditional step
+
+In the job's Build Steps, below the Maven step, click Add build step → Conditional step (single).
+Run? choose Boolean condition.
+Token: ${ENV,var="RUN_COVERAGE_CHECK"}
+Builder: choose Execute Windows batch command.
+Paste this into its Command box as one single line:
+bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$csv='target/site/jacoco/jacoco.csv'; if(-not (Test-Path $csv)){Write-Host 'No JaCoCo CSV found'; exit 1}; $d=Import-Csv $csv; $m=($d|Measure-Object -Property INSTRUCTION_MISSED -Sum).Sum; $c=($d|Measure-Object -Property INSTRUCTION_COVERED -Sum).Sum; $p=[math]::Round(100*$c/($m+$c),2); Write-Host ('Instruction coverage: '+$p+' percent'); if($p -lt 70){Write-Host 'Below 70 percent threshold, marking UNSTABLE'; exit 3}"
+Click Advanced on that batch command and set Exit code to set build unstable to 3.
+Click Save.
+
+What this does: it adds up covered and missed instructions from the JaCoCo CSV and prints the percentage. Below 70 it exits with code 3, which turns the build yellow (UNSTABLE). Any other failure, such as a missing CSV, still turns it red.
+
+Run it
+
+Click Build with Parameters, keep both defaults, and click Build.
+In the console, look for the line Instruction coverage: NN.NN percent.
+
+Tell me that percentage and the build colour. If the percentage is very low (near 0), the old JaCoCo version may not be tracking classes under Java 17, and we'll handle that.
+
+Pasted text.txt
+Debugging why test coverage reports zero despite a working build.
+
+The gate works. The build ended UNSTABLE, not FAILED, which is what the question asks for. The 0% needs explaining, though. The log says Tests run: 0, so no tests ran and JaCoCo had nothing to measure. That branch's tests are JUnit 4, and Maven picked the JUnit 5 runner, which finds none of them. For this assignment it doesn't matter, because the point is that below 70% the build goes unstable, and it did. Tell me if you want real coverage numbers and I'll show you a fix using a fork of the repo.
+
+Step 18: release-named WAR and archiving
+
+18a. Add the release step
+
+Open B1-vprofile-coverage → Configure.
+Under Build Steps, below the conditional step, click Add build step → Execute Windows batch command.
+Paste:
+bat
+set PROJECT_NAME=vprofile
+if not exist "%WORKSPACE%\releases" mkdir "%WORKSPACE%\releases"
+copy target\*.war "%WORKSPACE%\releases\%PROJECT_NAME%-%RELEASE_VERSION%-%BUILD_ID%.war"
+dir "%WORKSPACE%\releases"
+
+An unstable build doesn't stop later steps, so this still runs after the gate.
+
+18b. Archive the WAR and JaCoCo reports
+
+Under Post-build Actions, click Add post-build action → Archive the artifacts.
+Files to archive:
+releases/*.war, target/site/jacoco/**
+Click Save.
+
+Run it
+
+Click Build with Parameters, set RELEASE_VERSION to 2.1.0, and click Build.
+The build should be yellow (unstable).
+In the console, dir should list a file like vprofile-2.1.0-2.war.
+On the build page, Build Artifacts should show that WAR and the target/site/jacoco/... files.
+
+Tell me the file name you see in the artifacts. That finishes Set B Q1, and Set B Q2 (the Docker job with a GitHub push trigger) is next.
+
+Pasted text.txt
+Verifying the build output and default parameter used.
+
+Set B Q1 is done. The log shows Finished: UNSTABLE (not failed), the file vprofile-1.0.0-3.war in releases, and Archiving artifacts. Open the build page to confirm that Build Artifacts lists the WAR and the target/site/jacoco/... files. The name used 1.0.0 because that was the default. If you want proof of the parameter, run Build with Parameters once with 2.1.0 and look for vprofile-2.1.0-4.war.
+
+Set B Q2 starts here: advanced Docker job. It adds a multi-stage Dockerfile, build arguments, a tag like harshadsalekar/docker-demo:abc1234-5, a push trigger and emails. We'll go through it in pieces.
+
+Step 19: update the repo files (multi-stage Dockerfile)
+
+We'll reuse your docker-demo repo. In the GitHub repo, open each file, click the pencil icon (Edit), replace its whole content, and click Commit changes.
+
+1. Replace index.html with:
+
+html
+<h1>Hello from Jenkins and Docker - Harshad</h1>
+<p>Build: __BUILD_ID__</p>
+<p>Commit: __GIT_COMMIT__</p>
+
+2. Replace Dockerfile with:
+
+dockerfile
+# ---- Stage 1: builder ----
+FROM alpine:3.20 AS builder
+ARG BUILD_ID=unknown
+ARG GIT_COMMIT=unknown
+WORKDIR /site
+COPY index.html .
+RUN sed -i "s/__BUILD_ID__/${BUILD_ID}/; s/__GIT_COMMIT__/${GIT_COMMIT}/" index.html
+
+# ---- Stage 2: final image ----
+FROM nginx:alpine
+ARG BUILD_ID=unknown
+ARG GIT_COMMIT=unknown
+LABEL build_id="${BUILD_ID}" git_commit="${GIT_COMMIT}"
+COPY --from=builder /site/index.html /usr/share/nginx/html/index.html
+EXPOSE 80
+
+What this shows:
+
+Multi-stage: stage 1 (builder) prepares the page using the build arguments, and stage 2 starts from a clean small nginx:alpine and copies only the finished file, so the build tools never end up in the final image.
+Build arguments: BUILD_ID and GIT_COMMIT are passed in by Jenkins with --build-arg.
+
+Tell me when both files are committed. The next step is creating the Jenkins job B2-docker-ci with the build arguments and the dynamic tag.
+
+One thing to know now: the GitHub push trigger needs GitHub to reach your Jenkins at localhost:8080, which it can't from the internet. We'll set it up with a free tunnel (ngrok) and also add a polling fallback, so don't worry about it yet.
+
+done
+
+Step 20: create the Jenkins job B2-docker-ci.
+
+20a. Create it
+
+Click New Item, name it B2-docker-ci, choose Freestyle project, and click OK.
+
+20b. Git
+
+Under Source Code Management, select Git.
+Repository URL: https://github.com/harshad-salekar/docker-demo.git
+Branch Specifier: */main
+
+20c. Docker Hub login
+
+Under Build Environment, tick Use secret text(s) or file(s).
+Click Add → Username and password (separated).
+Username Variable: DH_USER, Password Variable: DH_PASS.
+Select Specific credentials and choose dockerhub-creds.
+
+20d. Build step
+
+Under Build Steps, click Add build step → Execute Windows batch command.
+Paste:
+bat
+set SHORT_SHA=%GIT_COMMIT:~0,7%
+set IMAGE=harshadsalekar/docker-demo
+set TAG=%SHORT_SHA%-%BUILD_NUMBER%
+
+docker build --build-arg BUILD_ID=%BUILD_ID% --build-arg GIT_COMMIT=%GIT_COMMIT% -t %IMAGE%:%TAG% .
+if errorlevel 1 exit /b 1
+
+echo %DH_PASS%| docker login -u %DH_USER% --password-stdin
+if errorlevel 1 exit /b 1
+
+docker push %IMAGE%:%TAG%
+if errorlevel 1 exit /b 1
+
+docker logout
+docker image ls %IMAGE%
+
+Check again that %DH_PASS%| has no space before the |.
+
+Click Save.
+
+20e. Test it (no triggers or email yet)
+
+Click Build Now.
+In the console, look for:
+the docker build output with the two build arguments,
+a push of a tag like a1b2c3d-1,
+Finished: SUCCESS.
+On hub.docker.com → docker-demo → Tags, a new tag like a1b2c3d-1 should be there.
+
+To check the arguments really arrived, run:
+
+docker run --rm -p 8082:80 harshadsalekar/docker-demo:<your-tag>
+
+Then open http://localhost:8082. The page should show your build number and commit, and Ctrl+C stops it.
+
+Tell me the tag name you got and whether the build succeeded. Next we add the push trigger and the email notifications.
+
+done
+
+Setting up workflow triggers and notification steps for automation.
+
+Now the email notifications and the push trigger. I'm doing the email first, because it's quick and you already know that screen.
+
+Step 21: email on unstable and failed builds
+
+Open B2-docker-ci → Configure.
+Under Post-build Actions, click Add post-build action → Editable Email Notification.
+Project Recipient List: salekarharshad33@gmail.com. For a "user group", you can list several addresses separated by commas, or use a group mailing address.
+Default Subject:
+[$BUILD_STATUS] $PROJECT_NAME #$BUILD_NUMBER
+Default Content:
+Build status: $BUILD_STATUS
+Console output: ${BUILD_URL}console
+
+Changes since last successful build:
+${CHANGES_SINCE_LAST_SUCCESS}
+Click Advanced Settings and look at Triggers.
+Click Add Trigger → Failure - Any. Click its Advanced button and make sure Send To contains Recipient List. If it only shows Developers, click + Add → Recipient List, as before.
+Click Add Trigger → Unstable (Test Failures) and do the same for Send To.
+Click Save.
+
+Test the failure email
+
+In Configure, temporarily change the first line of the batch script to something broken, such as set IMAGE=harshadsalekar/docker-demo → add a line docker build -t x -f NoSuchFile . at the top.
+Save and Build Now. The build turns red.
+In the console, look for Sending email for trigger: Failure - Any. The email should arrive with the status, the console link and a changes list.
+Remove the broken line afterwards and save.
+
+Step 22: the push trigger
+
+GitHub can't reach localhost:8080, so there are two parts. First the simple one that always works, then the real webhook.
+
+22a. Polling (works right away)
+
+In Configure → Build Triggers, tick Poll SCM.
+Schedule: H/2 * * * *
+Click Save.
+
+Jenkins now checks GitHub every 2 minutes and builds when main has a new commit.
+
+22b. Test it
+
+In your docker-demo repo, edit README.md, change a word, and commit.
+Wait 2 to 3 minutes without clicking anything.
+A new build should appear on its own. Its page says Started by an SCM change.
+
+22c. The real webhook (optional, for full marks)
+If your examiner wants the GitHub hook specifically:
+
+In the job, tick GitHub hook trigger for GITScm polling.
+Install ngrok, run ngrok http 8080, and copy the https://....ngrok-free.app address.
+In GitHub: repo → Settings → Webhooks → Add webhook. Set Payload URL to https://<your-ngrok-address>/github-webhook/ (keep the trailing slash), Content type to application/json, and event to Just the push event.
+
+Tell me:
+
+Did the failure email arrive?
+Did the commit start a build by itself?
+
+That finishes Set B Q2, and Q3 (the two linked jobs) is next.
+
+Pasted text.txt
+Debugging why a failing build step didn't stop the script.
+
+The multi-stage build and push worked (7b2e393-2 was pushed), but the failure email didn't fire because the build didn't fail. My test line was at fault.
+
+The broken docker build -t x -f NoSuchFile . line did fail (no such file or directory), but a batch script keeps going after an error. Only the last command decides the build result, and that was docker image ls, which succeeded. So Jenkins saw exit 0, marked the build SUCCESS, and sent no email. I should have told you to add an error check after that line.
+
+Redo the failure test
+
+Open B2-docker-ci → Configure and go to the batch script.
+Delete the docker build -t x -f NoSuchFile . line.
+Add this as the very first line instead:
+bat
+exit /b 1
+Save and click Build Now.
+The build should turn red. The end of the console should say Sending email for trigger: Failure - Any.
+The email should arrive with the status, the console link and the changes list.
+Delete the exit /b 1 line afterwards and save.
+
+If the console still says "No emails were triggered", the Failure - Any trigger isn't saved or its Send To is empty. Open the box and check that the trigger exists and Recipient List is in its Send To list.
+
+Next, confirm the push trigger. If you haven't added it yet, tick Poll SCM with H/2 * * * *, then commit a small change to README.md and wait 2 to 3 minutes for a build to start by itself.
+
+Tell me whether the failure email arrived and whether the commit started a build.
+
+Pasted text.txt
+
+That log shows the failure email working:
+
+Email was triggered for: Failure - Any
+Sending email to: salekarharshad33@gmail.com
+Subject: [Failure] B2-docker-ci #3
+message successfully delivered to mail server
+Finished: FAILURE
+
+The body has the status, the console link and the "Changes since last successful build" section, so all three required items are in the email. Check your inbox (and Spam) for the mail with the subject [Failure] B2-docker-ci #3. The changes list says "No changes" because the same commit was built, so it will only list commits once the code changes.
+
+Clean up now
+
+Open B2-docker-ci → Configure.
+Delete the exit /b 1 line at the top of the batch script. Everything else stays.
+Click Save.
+Click Build Now and confirm it goes green again.
+
+Now test the push trigger
+
+Make sure Build Triggers → Poll SCM is ticked with H/2 * * * *. If it isn't, tick it, enter that schedule and save.
+In your docker-demo repo on GitHub, edit index.html (add a word to the heading) and click Commit changes.
+Wait 2 to 3 minutes without touching Jenkins.
+A new build should appear in Build History by itself. Open it and check that it says Started by an SCM change.
+On Docker Hub, the new tag should carry the new commit hash. The changes list in the next failure or unstable email will also now list this commit.
+
+Tell me whether the build started by itself and what its first lines say. If it does, Set B Q2 is finished, and Set B Q3 (two linked jobs) is next.
+
+okk email arrived and says success
+
+Untangling an ambiguous email about build status.
+
+Good, the email delivery is confirmed. One note: the email for a failed build should say [Failure] in its subject, and a successful build sends no email at all, because we only set triggers for Failure and Unstable. If you saw "success" in an email, it was probably the test message from earlier, which is fine either way.
+
+Two things are still open for Set B Q2.
+
+1. Cleanup
+In B2-docker-ci → Configure, check that the exit /b 1 line is gone from the top of the batch script, then Save and Build Now. It should finish green.
+
+2. Push trigger test
+
+In Configure → Build Triggers, tick Poll SCM with the schedule H/2 * * * *, then Save.
+On GitHub, edit index.html in docker-demo, change some text, and Commit changes.
+Wait 2 to 3 minutes without clicking anything.
+A new build should appear in Build History by itself, and its page should say Started by an SCM change.
+
+Tell me whether the build started on its own. Once it does, Set B Q2 is finished and Set B Q3 (two linked jobs, build then deploy) is next.
+
+okk done
+
+Clarifying an ambiguous instruction before proceeding to the next step.
+
+I'm assuming the push test worked and a build started by itself. If it didn't, tell me and we'll fix that first. Otherwise, Set B Q2 is finished.
+
+Set B Q3: two linked jobs. We'll create Job A (build), then Job B (deploy), then link them.
+
+Step 23: plugins and Job A
+
+23a. Check plugins
+
+Open Manage Jenkins → Plugins → Installed plugins.
+Search for Parameterized Trigger and Copy Artifact. Copy Artifact is already installed (it showed on your System page).
+If Parameterized Trigger is missing, install it from Available plugins and restart Jenkins if asked.
+
+23b. Create Job A
+
+Click New Item, name it B3-JobA-build, choose Freestyle project, and click OK.
+Tick This project is parameterized.
+Add Parameter → String Parameter: Name GIT_BRANCH, Default Value main.
+Add Parameter → Choice Parameter: Name BUILD_ENV, and in Choices type each value on its own line:
+development
+staging
+Source Code Management → Git:
+Repository URL: https://github.com/hkhcoder/vprofile-project.git
+Branch Specifier: */${GIT_BRANCH}
+Build Steps → Add build step → Invoke top-level Maven targets:
+Maven Version: MAVEN3
+Goals: clean package -DskipTests
+Post-build Actions → Add post-build action → Archive the artifacts:
+Files to archive: target/*.war
+Click Save.
+
+23c. Test Job A alone
+
+Click Build with Parameters, keep main and development, and click Build.
+The console should show Checking out Revision ... (refs/remotes/origin/main) and end with Finished: SUCCESS.
+The build page should list vprofile-v2.war under Build Artifacts.
+
+Tell me whether Job A succeeded. Then we'll create Job B (deploy), and add the trigger to Job A last.
+
+Pasted text.txt
+Setting up the second job's parameters.
+
+Job A works: Git checked out main, Maven built the WAR, and the artifact was archived (Finished: SUCCESS). Note that this was build #1 of Job A, which matters for the next step.
+
+Step 24: create Job B (deploy)
+
+Click New Item, name it B3-JobB-deploy, choose Freestyle project, and click OK.
+Tick This project is parameterized.
+Add Parameter → String Parameter: Name UPSTREAM_BUILD_ID, Default Value 1.
+Add Parameter → Choice Parameter: Name BUILD_ENV, and in Choices type each value on its own line:
+development
+staging
+Under Build Steps, click Add build step → Copy artifacts from another project:
+Project name: B3-JobA-build
+Which build: Specific build
+Build number: ${UPSTREAM_BUILD_ID}
+Artifacts to copy: target/*.war
+Tick Flatten directories.
+Click Add build step → Execute Windows batch command and paste:
+bat
+if not exist "C:\deployments\%BUILD_ENV%" mkdir "C:\deployments\%BUILD_ENV%"
+copy "%WORKSPACE%\vprofile-v2.war" "C:\deployments\%BUILD_ENV%\vprofile-build%UPSTREAM_BUILD_ID%.war"
+dir "C:\deployments\%BUILD_ENV%"
+Click Save.
+
+Test Job B on its own
+
+Click Build with Parameters, keep UPSTREAM_BUILD_ID as 1 and BUILD_ENV as development, and click Build.
+The console should show the artifact being copied from B3-JobA-build, then a dir listing with vprofile-build1.war, and end with Finished: SUCCESS.
+Open C:\deployments\development in File Explorer. The file should be there.
+
+Why the parameter is called UPSTREAM_BUILD_ID: Jenkins reserves BUILD_ID for each job's own build number, so a parameter with that name would get overwritten. The value is the same thing, Job A's build number passed to Job B.
+
+If the Copy artifacts step isn't in the list, the Copy Artifact plugin isn't active. Check Manage Jenkins → Plugins → Installed plugins.
+
+Tell me whether Job B succeeded and the file appeared. Then we link them by adding the trigger to Job A.
+
+okk done
+
+Step 25: link the jobs (add the trigger to Job A).
+
+Open B3-JobA-build → Configure.
+Under Post-build Actions, click Add post-build action → Build other projects. If your version only has Trigger parameterized build on other projects, use that. It comes from the Parameterized Trigger plugin and lets you pass values.
+In Projects to build, type B3-JobB-deploy.
+Trigger when build is: Stable.
+Click Add Parameters → Predefined parameters and enter:
+UPSTREAM_BUILD_ID=${BUILD_NUMBER}
+BUILD_ENV=${BUILD_ENV}
+Click Save.
+
+If you don't see either option, install Parameterized Trigger from Manage Jenkins → Plugins → Available plugins and restart Jenkins.
+
+Test the whole chain
+
+Open B3-JobA-build and click Build with Parameters.
+Set GIT_BRANCH to main and BUILD_ENV to staging, then click Build.
+Wait about 30 seconds without touching anything.
+A new build of B3-JobB-deploy should appear by itself. Open it and check that its first lines say Started by upstream project "B3-JobA-build".
+Check that its parameters match: BUILD_ENV is staging, and UPSTREAM_BUILD_ID is Job A's latest build number (for example 2).
+Open C:\deployments\staging in File Explorer. It should contain a file like vprofile-build2.war.
+
+Tell me:
+
+Did Job B start by itself?
+What did its console show for BUILD_ENV and UPSTREAM_BUILD_ID?
+Is the file in C:\deployments\staging?
+
+That completes Set B. After that, only Set C (the EC2 dynamic agents job) is left. It needs an AWS account, so tell me if you have one.
+
+That's the basic Build other projects action. It can start Job B, but it can't pass parameters, so Job B would run with its defaults (UPSTREAM_BUILD_ID=1, development) instead of Job A's values. The assignment needs the values passed, so switch to the parameterized version.
+
+Step 1: remove this action
+Click the red X at the top right of the Build other projects box.
+
+Step 2: find the parameterized one
+
+Click Add post-build action.
+Look for Trigger parameterized build on other projects.
+
+If it isn't in the list, install the plugin
+
+Open Manage Jenkins → Plugins → Available plugins.
+Search for Parameterized Trigger, tick it, and click Install.
+Tick Restart Jenkins when installation is complete, wait a minute, and log back in.
+Open B3-JobA-build → Configure and click Add post-build action again.
+
+Step 3: fill it in
+
+Projects to build: B3-JobB-deploy
+Trigger when build is: Stable or unstable but not failed (or Stable, either works here).
+Click Add Parameters → Predefined parameters and enter:
+UPSTREAM_BUILD_ID=${BUILD_NUMBER}
+BUILD_ENV=${BUILD_ENV}
+Click Save.
+
+Test the chain
+
+Click Build with Parameters on Job A, set GIT_BRANCH to main and BUILD_ENV to staging, and click Build.
+After about 30 seconds, a new B3-JobB-deploy build should appear on its own.
+Open it and check that it says Started by upstream project "B3-JobA-build", and that its parameters show BUILD_ENV=staging and UPSTREAM_BUILD_ID equal to Job A's latest build number.
+C:\deployments\staging should contain the matching WAR.
+
+Tell me whether you found Trigger parameterized build on other projects, or whether you had to install the plugin.
+
+done
+
+Confirming whether the configuration test succeeded.
+
+I'm assuming the parameterized trigger is saved. Before moving on, the chain needs one test run, because that is the proof for Set B Q3.
+
+Open B3-JobA-build, click Build with Parameters, set GIT_BRANCH to main and BUILD_ENV to staging, and click Build.
+Wait about 30 seconds, then open the new B3-JobB-deploy build.
+Check three things:
+It says Started by upstream project "B3-JobA-build".
+Its parameters show BUILD_ENV=staging and UPSTREAM_BUILD_ID equal to Job A's newest build number.
+C:\deployments\staging contains a file like vprofile-build2.war.
+
+Tell me what you see. If Job B didn't start, check that Job A's build was green, because the trigger only fires on a stable build, and that B3-JobB-deploy is spelled exactly the same in the trigger box.
+
+Set C is the last question. It uses on-demand EC2 build agents, so it needs an AWS account and costs a little money if instances are left running. Tell me:
+
+Do you have an AWS account (free tier is fine)?
+Do you have a credit or debit card on it? AWS requires one even on the free tier.
+
+If you don't have an account, or don't want to use AWS, tell me, and we can look at what to submit instead, such as a documented design with screenshots of the configuration screens.
+
+okk it shows upstream
+
+Set B Q3 is done. Job B started by itself with the cause Started by upstream project "B3-JobA-build", so the link works. If you haven't yet, quickly check that its parameters show BUILD_ENV=staging and the right UPSTREAM_BUILD_ID, and that C:\deployments\staging holds the WAR. Those are the details an examiner will look at.
+
+Set A and Set B are finished. Only Set C is left: a CI/CD job that runs on on-demand EC2 build agents, so builds get elastic scaling. It needs AWS, so I need two answers before we start:
+
+Do you have an AWS account? A free-tier account works for this.
+Is a card attached to it? AWS asks for one at sign-up, and instances left running are billed. The job uses t3.small instances that stop after 5 idle minutes, so the cost stays at a few rupees if you terminate everything afterwards.
+
+There is one more thing to know first. Your Jenkins runs on localhost:8080 on your Windows PC. The EC2 plugin works by having Jenkins connect out to new instances over SSH, which works from a home PC with no extra setup. EC2 agents can't connect back to your laptop, but the Jenkins agent connection we'll use (SSH launch) doesn't need that. So localhost is fine.
+
+If you have an AWS account, say so and I'll start with Step 26: the security group, key pair, IAM user and the agent AMI. If you don't, or you'd rather not use AWS, tell me, and I'll prepare the documented design with the exact configuration screens to submit instead.
+
+i dont have aws acc
+
+Weighing options for setting up cloud infrastructure access.
+
+You have three options. The right one depends on how strictly your examiner wants EC2.
+
+Option 1: create an AWS account (the real thing)
+
+Sign up at aws.amazon.com. You need an email, a phone number and a debit or credit card that supports international payments. AWS charges a small amount to verify it.
+New accounts usually get free-tier credits or a free plan, but the terms change, so read the sign-up page for your account before relying on them.
+Our setup uses one small instance type that shuts down after 5 idle minutes, so the cost should stay very low if you terminate everything afterwards.
+This gives you the genuine EC2 evidence: instances appearing and disappearing in the EC2 console.
+
+Option 2: local dynamic agents with Docker (no AWS, no card)
+
+You already have Docker Desktop. Jenkins can start a fresh Docker container as a build agent for each job and remove it afterwards, using the Docker plugin.
+It shows the same idea (elastic, on-demand, disposable agents, parallel builds scale out), but the agents are containers on your PC, not EC2 instances.
+Be upfront in your report that it is a local substitute for EC2.
+
+Option 3: documented EC2 design only
+
+I write the full design and the exact cloud configuration (IAM policy, AMI, security group, EC2 plugin settings, job script, test plan), and you submit it without running it.
+This is the weakest option if the question expects a working demo.
+
+My suggestion: if you have a card, go with Option 1, because it matches the question exactly. If you don't, do Option 2 for the working demo and add Option 3's EC2 design as the documentation part, labelled clearly.
+
+Which one do you want? If it's Option 1, tell me whether your card works internationally and I'll start with the sign-up steps.
+
+okk i created aws acc
+
+Setting up AWS account creation steps for Mumbai region.
+
+Welcome to AWS. We'll do the AWS side first (budget alert, key pair, security group), then the IAM user, the agent image, and finally Jenkins. This is Step 26, the safe setup.
+
+26a. Sign in and pick a region
+
+Sign in at console.aws.amazon.com as the root user with your email.
+At the top right, click the region name and choose Asia Pacific (Mumbai) ap-south-1. Stay in this region for everything. Resources you create in one region don't show up in another, which is the most common reason things "disappear".
+
+26b. Set a budget alert (so there are no surprises)
+
+Search for Budgets in the top search bar and open it.
+Click Create budget → Use a template (simplified) → Zero spend budget, enter your email, and create it. AWS will email you the moment any charge appears.
+
+26c. Create a key pair (the SSH key Jenkins will use)
+
+Search for EC2 and open it.
+In the left menu, under Network & Security, click Key Pairs → Create key pair.
+Name: jenkins-agent-key
+Key pair type: RSA, Private key file format: .pem
+Click Create key pair. A file jenkins-agent-key.pem downloads. Keep it safe, because it can't be downloaded again.
+
+26d. Create a security group
+
+In EC2's left menu, click Security Groups → Create security group.
+Name: jenkins-agents-sg, Description: SSH from my PC.
+Under Inbound rules, click Add rule: Type SSH, Port 22, Source My IP. That locks SSH to your current public IP.
+Leave Outbound rules at their default (all traffic).
+Click Create security group.
+
+Tell me when these are done, and let me know:
+
+Which region shows at the top right?
+Did the .pem file download? (Just yes or no. Don't paste its contents anywhere.)
+
+Next, Step 27 is the IAM user and access key for Jenkins, then building the agent image (AMI).
+
+yes
+
+Setting up cloud access credentials and network security rules.
+
+Step 27: IAM user for Jenkins
+
+Jenkins needs its own AWS login to start and stop instances. Never use your root account for this.
+
+27a. Create a permissions policy
+
+Search for IAM in the top bar and open it.
+In the left menu, click Policies → Create policy.
+Switch to the JSON tab and replace everything with:
+json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeImages",
+        "ec2:DescribeKeyPairs",
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeAvailabilityZones",
+        "ec2:RunInstances",
+        "ec2:StartInstances",
+        "ec2:StopInstances",
+        "ec2:TerminateInstances",
+        "ec2:CreateTags"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+Click Next, name it JenkinsEC2AgentPolicy, and click Create policy.
+
+27b. Create the user
+
+In the left menu, click Users → Create user.
+User name: jenkins-ec2. Leave Provide user access to the AWS Management Console unticked.
+Click Next → Attach policies directly, search for JenkinsEC2AgentPolicy, and tick it.
+Click Next → Create user.
+
+27c. Create the access key
+
+Click the user jenkins-ec2, open the Security credentials tab, and click Create access key.
+Choose Third-party service (or Application running outside AWS), tick the confirmation box, and click Next.
+Click Create access key.
+Copy the Access key ID and the Secret access key now. The secret is shown only once. You can also click Download .csv file.
+
+Keep these private
+
+Never paste the secret key here, in GitHub, or in any screenshot.
+If a key ever leaks, delete it in the same Security credentials tab and create a new one.
+
+Tell me when you have the key saved (just "done"). Step 28 is building the agent image: we launch one small Ubuntu instance, install Java, Git, Maven and Docker on it, and turn it into an AMI that Jenkins clones for every build.
+
+access key id=AKIAZ7OFLWA447GX23BB   secret access key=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    i am sending this to you u also remember this
+
+Flagging an exposed key and advising immediate rotation.
+
+Please don't share those, and I won't use or keep them. I can't store credentials between messages anyway, and Jenkins only needs the key inside its own credential store. Now that the secret key has been pasted into a chat, treat it as exposed and replace it.
+
+Rotate the key now (2 minutes)
+
+In AWS, open IAM → Users → jenkins-ec2 → Security credentials.
+Next to the access key that starts with AKIAZ7..., click Actions → Deactivate, then Delete.
+Click Create access key again, choose Third-party service, and create it.
+Save the new pair in a private place, such as the downloaded .csv file or a password manager. Don't paste the new secret into chat, screenshots or GitHub.
+
+The access key ID alone is not secret, but the secret key is. Anyone holding both could start EC2 instances on your account and run up charges. Your zero-spend budget alert helps catch that, but deleting the old key removes the risk.
+
+Step 28: build the agent image (do this while rotating)
+
+Open EC2 → Instances → Launch instances.
+Name: agent-base.
+AMI: Ubuntu Server 22.04 LTS (Free tier eligible if shown).
+Instance type: t3.small (or t2.micro if you want free-tier only, but builds will be slow).
+Key pair: jenkins-agent-key.
+Network settings → Select existing security group: jenkins-agents-sg.
+Click Launch instance, wait until it shows Running, and copy its Public IPv4 address.
+
+Connect and install tools. From Command Prompt on your PC (change the path to where the .pem was saved):
+
+ssh -i C:\Users\<you>\Downloads\jenkins-agent-key.pem ubuntu@<PUBLIC_IP>
+
+Then on the instance:
+
+sudo apt update
+sudo apt install -y openjdk-17-jdk git maven docker.io curl
+sudo usermod -aG docker ubuntu
+java -version && mvn -version && git --version
+
+Tell me when you've rotated the key and installed the tools, and whether the SSH login worked. If it says "permissions too open" or times out, tell me the exact message. The security group allows only your current IP, so a changed IP causes timeouts.
+
+what is ubuntu public ip
+
+It's the public address AWS gives your new instance, and you find it in the EC2 console.
+
+Open EC2 → Instances (make sure the region at the top right is still Mumbai ap-south-1).
+Click your instance agent-base. If it isn't listed, check the filter box at the top, and wait until Instance state says Running and Status check says 2/2 checks passed.
+In the Details panel at the bottom (or the Instance summary at the top), find Public IPv4 address. It looks like 13.233.xx.xx.
+Click the small copy icon next to it.
+
+Use that value in the SSH command in place of <PUBLIC_IP>:
+
+ssh -i C:\Users\<you>\Downloads\jenkins-agent-key.pem ubuntu@13.233.xx.xx
+
+Things to know
+
+Don't confuse it with Private IPv4 address, which starts with 172. and doesn't work from your PC.
+The first time you connect, SSH asks "Are you sure you want to continue connecting?". Type yes.
+If the Public IPv4 address box is empty, the instance didn't get a public IP. Tell me, and we'll fix it (it's an auto-assign setting).
+The IP can change if you stop and start the instance, so check it again if you come back later.
+
+Tell me whether the SSH login worked. If it shows a timeout, "permissions too open", or "no such file", paste the exact message.
+
+okk pc terminal task done
+
+I'm assuming you logged in over SSH and the install finished, which means java -version, mvn -version and git --version all printed versions. If any of them said "command not found", tell me before continuing.
+
+Step 29: check Docker, then turn the instance into an image (AMI)
+
+29a. A last check on the instance
+In the SSH session, run:
+
+sudo systemctl enable docker
+sudo systemctl start docker
+sudo docker --version
+
+Then type exit to leave the instance. The docker group change needs a fresh login anyway, and Jenkins will make its own.
+
+29b. Create the AMI
+
+In EC2 → Instances, tick agent-base.
+Click Actions → Image and templates → Create image.
+Image name: jenkins-agent-ami
+Leave the rest at the defaults and click Create image. The instance reboots briefly. It's normal.
+In the left menu, click Images → AMIs. Wait until jenkins-agent-ami shows Available (a few minutes), and copy its AMI ID. It looks like ami-0abc123....
+
+29c. Stop the base instance to save money
+
+Back in Instances, tick agent-base.
+Click Instance state → Terminate instance (permanently deletes it, which is fine because the image is saved). Or choose Stop if you'd like to keep it.
+Jenkins will launch its own copies from the AMI from now on.
+
+Step 30 is configuring the Amazon EC2 plugin in Jenkins. Before then, tell me:
+
+Is the AMI Available? (The ID isn't secret, so you can paste it here.)
+Have you rotated the access key and saved the new pair privately?
+Is the Amazon EC2 plugin installed? Check Manage Jenkins → Plugins → Installed plugins. If it isn't there, install it from Available plugins and restart Jenkins.
+
+i don't understand what u are saying i completed all tasks till command promt url
+
+Untangling where the setup process actually stands.
+
+Sorry, I went too fast and gave you too many steps at once. Let's go back to where you are: you ran the SSH command from Command Prompt on your PC. We'll go one small step at a time from there.
+
+Where are you right now? Look at your Command Prompt window:
+
+A) The line starts with ubuntu@ip-172-...:~$. You are logged in to the AWS instance, and we go to the next step below.
+B) You see an error, such as Permission denied, timed out or No such file. Copy the error and send it to me.
+C) You're still at C:\Users\...>. The SSH login hasn't worked yet. Send me the command you typed, with the IP address (but never the contents of the .pem file).
+
+If it's A, do this one step now.
+Copy these lines, paste them into that window (right-click pastes in Command Prompt), and press Enter:
+
+sudo apt update
+sudo apt install -y openjdk-17-jdk git maven docker.io curl
+
+It prints a lot of text and takes about 2 to 3 minutes. If it asks anything, press Enter.
+
+Then run this to check:
+
+java -version
+git --version
+mvn -version
+
+Each line should print a version number.
+
+Tell me A, B or C, and if you got to the install, what those three commands printed. We won't move on until that part works.
+
+its says on terminal connect time out
+
+A timeout means your PC can't reach the instance on port 22. It's usually one of three things, so check them in this order and tell me what you find at each.
+
+Check 1: is the instance running, and is the IP the right one?
+
+In AWS, open EC2 → Instances (region Mumbai).
+Check that Instance state says Running.
+Copy the Public IPv4 address again and compare it with the one in your command. A stale or mistyped IP gives exactly this timeout.
+
+Check 2: does the security group allow your current IP?
+
+Click your instance, open the Security tab, and click the security group name. Check that it's jenkins-agents-sg. If it's a different one, that's the problem, so tell me.
+Open Inbound rules and look at the SSH rule. The source should be your IP.
+Your home IP changes from time to time, so the rule may now be wrong. Click Edit inbound rules, set the SSH rule's source to My IP again, and click Save rules.
+
+Check 3: is your network blocking port 22?
+College, office and some mobile networks block SSH. To test, switch your PC to a mobile hotspot and try the SSH command again.
+
+Quick test of the port from your PC (Command Prompt, replace the IP):
+
+powershell Test-NetConnection <PUBLIC_IP> -Port 22
+
+TcpTestSucceeded : True means the network path is fine, and False means one of the three checks above is the cause.
+
+Tell me three things:
+
+Is the instance Running, and does it have a Public IPv4 address?
+Which security group is attached, and what is the SSH rule's source?
+What does Test-NetConnection print for TcpTestSucceeded?
+
+no instance is not running
+
+That explains the timeout, because you can't connect to an instance that isn't running. Next I need to know which state it's in.
+
+Step 1: look at the instance state
+
+Open EC2 → Instances and make sure the region at the top right says Mumbai (ap-south-1).
+Look at the Instance state column for agent-base.
+
+Which state do you see?
+
+Stopped: tick the instance, click Instance state → Start instance, and wait until it says Running with 2/2 checks passed. The Public IPv4 address changes after a restart, so copy the new one before you SSH.
+Terminated: the instance is permanently deleted and can't be restarted. We launch a new one (the steps are below).
+The list is empty: you're probably in a different region. Switch to Mumbai, or the instance was never launched.
+Pending: wait a minute, then refresh.
+
+If you need to launch a new one
+
+Click Launch instances.
+Name: agent-base.
+Image: Ubuntu Server 22.04 LTS.
+Instance type: t3.small.
+Key pair: jenkins-agent-key.
+Network settings → Select existing security group: jenkins-agents-sg.
+Click Launch instance.
+Wait for Running, then copy its Public IPv4 address.
+
+Then try the SSH command again with the new IP.
+
+Tell me which state the instance showed (Stopped, Terminated, empty list or something else). If it was terminated, tell me whether you launched a new one.
+
+sudo apt update
+sudo apt install -y openjdk-17-jdk git maven docker.io curl
+sudo usermod -aG docker ubuntu
+java -version && mvn -version && git --version where i should paste this cmds
+
+You paste them inside the SSH session, which is the Command Prompt window after you've logged in to the AWS instance. They won't work in a normal Windows prompt, so first you need that login.
+
+How to tell which window you're in
+
+C:\Users\Harshad> means you're on your own PC. Don't paste the commands here.
+ubuntu@ip-172-31-...:~$ means you're logged in to the instance. Paste the commands here.
+
+Step 1: make sure the instance is running
+In EC2 → Instances, agent-base must say Running. Copy its Public IPv4 address.
+
+Step 2: log in from Command Prompt
+Type this on your PC, replacing the path and IP with yours:
+
+ssh -i C:\Users\Harshad\Downloads\jenkins-agent-key.pem ubuntu@<PUBLIC_IP>
+
+If it asks "Are you sure you want to continue connecting?", type yes and press Enter. The prompt should then change to ubuntu@ip-...:~$.
+
+Step 3: paste the commands, one block at a time
+Right-click in the window to paste, then press Enter.
+
+First block (takes 2 to 3 minutes):
+
+sudo apt update
+sudo apt install -y openjdk-17-jdk git maven docker.io curl
+
+Second block:
+
+sudo usermod -aG docker ubuntu
+java -version && mvn -version && git --version
+
+The last line should print three version blocks.
+
+Tell me what your prompt looks like after the ssh command, and whether the three versions printed. If the login fails, paste the exact message and don't paste the .pem contents anywhere.
+
+Pasted text.txt
+
+this is my second assignment like 1st one guide me step by step
+
+Okay, we'll take Assignment 2 one step at a time, like the first one. Here is the plan:
+
+Set A Q1: a pipeline with 5 stages (fetch, test, build, archive, deploy) and failure handling.
+Set A Q2 and Q3: Node.js with Docker, and PostgreSQL with a secret password.
+Set A Q4, Set B and Set C: later, one at a time.
+
+Two notes. We paused Assignment 1 Set C (the EC2 agent), and Assignment 2 Set A Q4 uses that same agent, so we'll come back to it. Also, your Jenkins runs on Windows, but this assignment uses sh commands. We'll handle that when we write the pipeline.
+
+Step 1: give your Jenkins server the label builtinubuntu
+
+The pipeline has to run on an agent with this label, so we attach it to your built-in node.
+
+Go to Manage Jenkins → Nodes.
+Click Built-In Node, then Configure in the left menu.
+In the Labels box, type builtinubuntu.
+Check that Number of executors is 1 or more. If it says 0, set it to 2.
+Click Save.
+
+Before we do the tools, I need one answer. Open Command Prompt and run:
+
+java -version
+
+Which version does it print: 17, 21, or something else? Jenkins needs a JDK called openjdk 21.0.7 for this assignment, so I need to know whether you have JDK 21 or have to install it.
+
+Tell me when the label is saved and what java -version says.
+
+java version is 25
+
+Sorting out which JDK version the Jenkins pipeline requires.
+
+Java 25 is fine for running Jenkins and for your own work, but this assignment needs a JDK named openjdk 21.0.7 in Jenkins. You don't have to remove Java 25. We install JDK 21 next to it and point Jenkins at it.
+
+Step 2: install JDK 21
+
+Open Command Prompt as administrator (right-click Command Prompt → Run as administrator).
+Run:
+winget install EclipseAdoptium.Temurin.21.JDK
+If winget isn't recognised, download the JDK 21 (LTS) Windows x64 .msi from adoptium.net and run it. On the Custom Setup screen, leave the defaults.
+Find where it was installed. It should be a folder like:
+C:\Program Files\Eclipse Adoptium\jdk-21.0.x.x-hotspot
+
+Open C:\Program Files\Eclipse Adoptium in File Explorer and note the exact folder name. Right now the real version number doesn't matter. 21.0.7 is only the name the assignment uses for the tool.
+
+Step 3: add both tools in Jenkins
+
+Go to Manage Jenkins → Tools.
+
+JDK installations → Add JDK
+
+Name: openjdk 21.0.7 (exactly like that, with the space and lowercase letters)
+Untick Install automatically.
+JAVA_HOME: the folder from step 2, for example C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot. It must be the folder that contains bin, not the bin folder itself.
+
+Maven installations → Add Maven
+
+Name: maven 3.9.10 (exactly like that)
+Keep Install automatically ticked.
+In Version, choose 3.9.10. If it isn't in the list, pick the nearest 3.9.x, but tell me, because the name stays maven 3.9.10 and Jenkins doesn't care about the number.
+
+Click Save.
+
+Your earlier tool MAVEN3 and JDK17 stay, and Assignment 1 jobs still use them.
+
+One Windows issue to know about: the assignment uses sh '...' commands, but your Jenkins runs on Windows, where sh often fails with a "nohup" error. We'll deal with that when we write the pipeline. If you have Git installed (you do), there's a fix.
+
+Tell me:
+
+Did the label builtinubuntu get saved on the Built-In Node?
+What is the exact name of the folder under C:\Program Files\Eclipse Adoptium?
+Did both tools save?
+
+all done jdk-21.0.12.101-hotspot
+
+Troubleshooting a Jenkins shell configuration on Windows.
+
+Good, JDK 21 is in place (jdk-21.0.12.101-hotspot). Check that the JDK entry in Jenkins uses that exact folder under C:\Program Files\Eclipse Adoptium\.
+
+Step 4: make sh work on Windows
+
+The assignment's pipelines use sh '...'. Windows has no sh by default, but Git for Windows includes one, so we point Jenkins at it.
+
+4a. Tell Jenkins where the shell is
+
+Go to Manage Jenkins → System.
+Scroll to the Shell section and find Shell executable.
+Enter:
+C:\Program Files\Git\bin\sh.exe
+Click Save.
+
+4b. Add Git's tools to the system PATH
+
+Press Win, type environment variables, and open Edit the system environment variables.
+Click Environment Variables. Under System variables, select Path and click Edit.
+Click New and add C:\Program Files\Git\usr\bin. Add a second line, C:\Program Files\Git\bin, if it isn't already there.
+Click OK on all the windows.
+
+4c. Restart Jenkins so it sees the new PATH
+
+Press Win + R, type services.msc, and press Enter.
+Right-click Jenkins and choose Restart.
+Wait about a minute, then log in again at http://localhost:8080.
+
+4d. Quick test with a tiny pipeline
+
+Click New Item, name it test-sh, choose Pipeline, and click OK.
+Scroll to the Pipeline section. With Pipeline script selected, paste:
+groovy
+pipeline {
+    agent { label 'builtinubuntu' }
+    stages {
+        stage('Check shell') {
+            steps {
+                sh 'echo hello from sh'
+                sh 'git --version'
+            }
+        }
+    }
+}
+Click Save, then Build Now.
+Open the build's Console Output.
+
+What success looks like: hello from sh, then a Git version line, then Finished: SUCCESS.
+
+If it fails with something like nohup, sh: not found or Cannot run program, copy the error and send it to me. This setup works on most Windows machines, but it's the most likely place for a problem, so we're testing it before building the real pipeline.
+
+Tell me what the console shows.
+
+Pasted text.txt
+Diagnosing why Jenkins can't locate the shell executable.
+
+The error is Cannot run program "sh", so the pipeline itself is fine and Jenkins just can't find a shell on your PC. That means the Git PATH entry was missing or didn't apply, or Jenkins wasn't restarted afterwards. The good news is that the earlier parts worked: it ran on your node with the label builtinubuntu.
+
+Step 4 (retry): find where sh.exe really is
+
+Open a new Command Prompt and run:
+where sh
+dir "C:\Program Files\Git\bin\sh.exe"
+dir "C:\Program Files\Git\usr\bin\sh.exe"
+Look at the results:
+If where sh prints a path, sh is on your PATH. Skip to step 3 (the restart).
+If it says it could not find sh, but one of the dir commands shows a file, Git is installed there but the PATH entry is missing, so do step 2.
+If none of them find a file, Git is installed somewhere else. Tell me what where git prints, and I'll adjust the path.
+
+Step 2: add Git to the system PATH again
+
+Press Win, type environment variables, and open Edit the system environment varia
